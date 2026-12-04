@@ -302,6 +302,8 @@ norm: 固定 [−1000, 1000] → [0, 1]
   和 `causal-conv1d 1.5.3.post1`（均含 sm_120）。`run_*.sh` 默认用这个 Python。
 - 数据路径不变：`WORK = ~/program/CTA-Foudation-model/work/prep`（420 下游 + 2786 预训练已建）。
 - 新代码仓库：`~/program/Merlin-mamba-Foudation-model`（本次 SFTP 初始化）。
+- GitHub：`https://github.com/52HZMercury/Merlin-mamba-Foudation-model`（private；本地 `origin`，
+  旧远程已改名 `old-origin`）。
 - Merlin release checkpoint：复用旧仓库的 `Merlin/merlin/models/checkpoints/`（1.1 GB，符号链接）。
 - 旧 E3b SimMIM 权重：`logs/20261125_120053/encoder.pth`（E3-M 复用）。
 - 旧 E3c SimSiam 权重：`logs/20261125_184020/encoder.pth`（E3 的 SimSiam 对照参照）。
