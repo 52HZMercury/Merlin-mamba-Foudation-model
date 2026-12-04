@@ -39,7 +39,13 @@ def build_model(arch: str, out_channels: int, init_filters: int, blocks_down,
     if arch == "merlin":
         from valve_train.merlin_net import MerlinUNet
         return MerlinUNet(out_channels, ckpt=merlin_ckpt, adabn=adabn)
-    raise SystemExit(f"arch={arch} 还没实现（可选 segresnet / merlin）")
+    if arch == "dual":
+        from valve_train.merlin_net import MerlinUNet, load_encoder_ckpt
+        model = MerlinUNet(out_channels, ckpt=None, adabn=adabn, dual=True)
+        if merlin_ckpt:
+            load_encoder_ckpt(model, merlin_ckpt)
+        return model
+    raise SystemExit(f"arch={arch} 还没实现（可选 segresnet / merlin / dual）")
 
 
 # ------------------------------------------------------------------ 评估
@@ -75,7 +81,7 @@ def main():
     ap.add_argument("--fold", type=int, default=0)
     ap.add_argument("--split", default=None, help="外部集名字，如 carry_external；给了就不折")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--arch", default="segresnet", choices=["segresnet", "merlin"])
+    ap.add_argument("--arch", default="segresnet", choices=["segresnet", "merlin", "dual"])
     ap.add_argument("--adabn", action="store_true",
                     help="merlin：编码器 BN 保持 train 模式，用 CTA 数据重估 running stats")
     ap.add_argument("--merlin-ckpt", default=None, help="默认 Merlin/merlin/models/checkpoints/ 下的 release 权重")
@@ -136,6 +142,22 @@ def main():
                                 weight_decay=args.wd)
         print(f"param groups: decoder {sum(p.numel() for p in dec)/1e6:.1f}M @ {args.lr}, "
               f"encoder {sum(p.numel() for p in enc)/1e6:.1f}M @ {args.enc_lr} "
+              f"adabn={args.adabn}")
+    elif args.arch == "dual":
+        enc = [p for n, p in model.named_parameters()
+               if n.startswith("encoder.") and p.requires_grad]
+        new = [p for n, p in model.named_parameters()
+               if n.startswith("hilbert") and p.requires_grad]
+        dec = [p for n, p in model.named_parameters()
+               if not n.startswith("encoder.") and not n.startswith("hilbert")
+               and p.requires_grad]
+        opt = torch.optim.AdamW([{"params": dec, "lr": args.lr},
+                                 {"params": enc, "lr": args.enc_lr},
+                                 {"params": new, "lr": args.lr}],
+                                weight_decay=args.wd)
+        print(f"param groups: decoder {sum(p.numel() for p in dec)/1e6:.1f}M @ {args.lr}, "
+              f"encoder {sum(p.numel() for p in enc)/1e6:.1f}M @ {args.enc_lr}, "
+              f"hilbert {sum(p.numel() for p in new)/1e6:.1f}M @ {args.lr} "
               f"adabn={args.adabn}")
     else:
         opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.wd)

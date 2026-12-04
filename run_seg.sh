@@ -1,8 +1,10 @@
 #!/bin/bash
 # 用法: bash run_seg.sh --target root|calc [其余 seg.py 参数]
-#   主动脉根: bash run_seg.sh --target root --arch merlin --adabn --merlin-ckpt logs/20261125_184020/encoder.pth
-#   钙化:     bash run_seg.sh --target calc --arch merlin --adabn --merlin-ckpt logs/20261125_184020/encoder.pth
-#   从零基线: bash run_seg.sh --target root --arch segresnet
+#   默认 E4（v1.0）: 双分支编码器初始化
+#   主动脉根: bash run_seg.sh --target root --adabn --merlin-ckpt logs/<TS>/encoder_dual.pth
+#   钙化:     bash run_seg.sh --target calc --adabn --merlin-ckpt logs/<TS>/encoder_dual.pth \
+#               --patch 64,64,32 --w-bce 0.1 --sw --val-interval 20
+#   从零基线: ARCH=segresnet bash run_seg.sh --target root
 #
 # 每次启动：
 #   logs/<YYYYmmdd_HHMMSS>/   ← best/last.pth、log.csv
@@ -12,13 +14,14 @@
 
 set -u
 cd "$(dirname "$0")" || exit 1
-PY=${PY:-$HOME/anaconda3/envs/ctafdm/bin/python}
+PY=${PY:-$HOME/anaconda3/envs/mamba-merlin/bin/python}
+ARCH=${ARCH:-dual}
 
 TS=$(date +%Y%m%d_%H%M%S)
 OUT=logs/$TS
 mkdir -p "$OUT"
 
-setsid nohup "$PY" -u -m valve_train.seg "$@" --out "$OUT" > out.log 2>&1 < /dev/null &
+setsid nohup "$PY" -u -m valve_train.seg --arch "$ARCH" "$@" --out "$OUT" > out.log 2>&1 < /dev/null &
 PID=$!
 echo "== seg  $OUT  (pid $PID)"
 echo "== log  $(pwd)/out.log   权重 $OUT"

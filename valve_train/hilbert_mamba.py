@@ -1,0 +1,259 @@
+"""HilbertMamba 分支（从 `CT_Seg/models/hilbert3d_mamba.py` 移植）。
+
+只保留编码器部分：
+
+    CT (B,1,224,224,160) -> trilinear 到 128³
+    stem stride 2 -> 64³
+    4 个 stage: 64³ / 32³ / 16³ / 8³，每级 GSC + 2×MambaLayer
+    每级 Mamba 先按 3D Hilbert 曲线把体素展平，再 Bi-Mamba v3 扫描
+    输出 stage3: 8³ × 256（MlpChannel 把 128 通道扩到 256）
+
+原文件还带 UNetR 解码器；这里不需要，下游用 `MerlinUNet` 自己的解码器。
+
+依赖 `mamba_ssm`（Bi-Mamba v3 定制包）和 `causal_conv1d`，装在服务器的
+`mamba-merlin` 环境；普通 `E0/E2` 路径不会 import 本文件。
+"""
+from __future__ import annotations
+
+import math
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+try:
+    from mamba_ssm import Mamba
+except ImportError as e:  # pragma: no cover - 只在没装 mamba 的环境触发
+    raise ImportError(
+        "HilbertMamba 需要 mamba_ssm（Bi-Mamba v3）。请用服务器 mamba-merlin 环境，"
+        "或先按 EXPERIMENT_LOG §9 编译 mamba_ssm / causal_conv1d。") from e
+
+
+class Hilbert3DMapper:
+    """3D Hilbert 曲线：1D 序号 -> (x, y, z)，只预计算编码器用到的边长。"""
+
+    def __init__(self, sides=(64, 32, 16, 8)):
+        self.hilbert3dMaps = {}
+        for side in sides:
+            assert side >= 2 and (side & (side - 1)) == 0, "side 必须是 2 的幂"
+            self.hilbert3dMaps[side] = self._generate(side)
+
+    @staticmethod
+    def _generate(side):
+        iterations = int(math.log2(side)) - 1
+
+        def hilbert3d(center, size, it, v0=0, v1=1, v2=2, v3=3,
+                      v4=4, v5=5, v6=6, v7=7):
+            half = size / 2.0
+            x, y, z = center
+            vec_s = [
+                (x - half, y + half, z - half),
+                (x - half, y + half, z + half),
+                (x - half, y - half, z + half),
+                (x - half, y - half, z - half),
+                (x + half, y - half, z - half),
+                (x + half, y - half, z + half),
+                (x + half, y + half, z + half),
+                (x + half, y + half, z - half),
+            ]
+            vec = [vec_s[i] for i in (v0, v1, v2, v3, v4, v5, v6, v7)]
+            it -= 1
+            if it < 0:
+                return vec
+            out = []
+            for i, perms in enumerate((
+                    (v0, v3, v4, v7, v6, v5, v2, v1),
+                    (v0, v7, v6, v1, v2, v5, v4, v3),
+                    (v0, v7, v6, v1, v2, v5, v4, v3),
+                    (v2, v3, v0, v1, v6, v7, v4, v5),
+                    (v2, v3, v0, v1, v6, v7, v4, v5),
+                    (v4, v3, v2, v5, v6, v1, v0, v7),
+                    (v4, v3, v2, v5, v6, v1, v0, v7),
+                    (v6, v5, v2, v1, v0, v3, v4, v7))):
+                out.extend(hilbert3d(vec[i], half, it, *perms))
+            return out
+
+        raw = hilbert3d((0.0, 0.0, 0.0), 2 ** iterations, iterations)
+        mins = [min(p[i] for p in raw) for i in range(3)]
+        return [(int(round(p[0] - mins[0])), int(round(p[1] - mins[1])),
+                 int(round(p[2] - mins[2]))) for p in raw]
+
+
+class MambaLayer(nn.Module):
+    """Hilbert 展平 -> LayerNorm -> Bi-Mamba v3 -> 逆展平 + 残差。"""
+
+    def __init__(self, dim, d_state=16, d_conv=4, expand=2,
+                 num_slices=None, hilbertMaps=None):
+        super().__init__()
+        self.dim = dim
+        self.norm = nn.LayerNorm(dim)
+        self.hilbertMaps = hilbertMaps
+        self.forward_indices = {}
+        self.inverse_indices = {}
+        self.mamba = Mamba(
+            d_model=dim,
+            d_state=d_state,
+            d_conv=d_conv,
+            expand=expand,
+            bimamba_type="v3",
+            nslices=num_slices,
+        )
+
+    def _get_indices(self, side, device):
+        if side not in self.forward_indices:
+            mapping = self.hilbertMaps[side]
+            # 输入 (B,C,D,H,W) 的 view(-1) 展平顺序是 D,H,W -> x 最慢、z 最快
+            p = [x * (side * side) + y * side + z for (x, y, z) in mapping]
+            p = torch.tensor(p, dtype=torch.long, device=device)
+            p_inv = torch.empty_like(p)
+            p_inv[p] = torch.arange(len(p), device=device)
+            self.forward_indices[side] = p
+            self.inverse_indices[side] = p_inv
+        return self.forward_indices[side], self.inverse_indices[side]
+
+    def forward(self, x):
+        b, c = x.shape[:2]
+        side = x.shape[-1]
+        assert c == self.dim and x.shape[2] == x.shape[3] == side, \
+            f"MambaLayer 需要立方体输入，得到 {tuple(x.shape)}"
+        p, p_inv = self._get_indices(side, x.device)
+
+        x_flat = x.view(b, c, -1)
+        seq = x_flat[:, :, p].transpose(-1, -2)          # (B,L,C)
+        out = self.mamba(self.norm(seq))
+        out = out.transpose(-1, -2)[:, :, p_inv]         # (B,C,L)
+        return out.view(b, c, side, side, side) + x
+
+
+class MlpChannel(nn.Module):
+    def __init__(self, hidden_size, mlp_dim):
+        super().__init__()
+        self.fc1 = nn.Conv3d(hidden_size, mlp_dim, 1)
+        self.act = nn.GELU()
+        self.fc2 = nn.Conv3d(mlp_dim, hidden_size, 1)
+
+    def forward(self, x):
+        return self.fc2(self.act(self.fc1(x)))
+
+
+class GSC(nn.Module):
+    """SegMamba 的 gated spatial convolution（参考实现原样保留）。"""
+
+    def __init__(self, channels):
+        super().__init__()
+        self.proj = nn.Conv3d(channels, channels, 3, 1, 1)
+        self.norm = nn.InstanceNorm3d(channels)
+        self.nonliner = nn.ReLU()
+        self.proj2 = nn.Conv3d(channels, channels, 3, 1, 1)
+        self.norm2 = nn.InstanceNorm3d(channels)
+        self.nonliner2 = nn.ReLU()
+        self.proj3 = nn.Conv3d(channels, channels, 1, 1, 0)
+        self.norm3 = nn.InstanceNorm3d(channels)
+        self.nonliner3 = nn.ReLU()
+        self.proj4 = nn.Conv3d(channels, channels, 1, 1, 0)
+        self.norm4 = nn.InstanceNorm3d(channels)
+        self.nonliner4 = nn.ReLU()
+
+    def forward(self, x):
+        residual = x
+        x1 = self.nonliner(self.norm(self.proj(x)))
+        x1 = self.nonliner2(self.norm2(self.proj2(x1)))
+        x2 = self.nonliner3(self.norm3(self.proj3(x)))
+        x = self.nonliner4(self.norm4(self.proj4(x1 + x2)))
+        return x + residual
+
+
+class MambaEncoder(nn.Module):
+    def __init__(self, in_chans=1, depths=(2, 2, 2, 2), dims=(16, 32, 64, 128),
+                 hilbertMaps=None):
+        super().__init__()
+        self.hilbertMaps = hilbertMaps
+        self.downsample_layers = nn.ModuleList()
+        self.downsample_layers.append(
+            nn.Sequential(nn.Conv3d(in_chans, dims[0], kernel_size=7, stride=2,
+                                    padding=3)))
+        for i in range(3):
+            self.downsample_layers.append(nn.Sequential(
+                nn.InstanceNorm3d(dims[i]),
+                nn.Conv3d(dims[i], dims[i + 1], kernel_size=2, stride=2)))
+
+        # 128³ 输入：64³ / 32³ / 16³ / 8³
+        num_slices_list = [64, 32, 16, 8]
+        self.stages = nn.ModuleList()
+        self.gscs = nn.ModuleList()
+        for i in range(4):
+            self.gscs.append(GSC(dims[i]))
+            self.stages.append(nn.Sequential(*[
+                MambaLayer(dim=dims[i], num_slices=num_slices_list[i],
+                           hilbertMaps=hilbertMaps)
+                for _ in range(depths[i])]))
+
+        self.out_indices = (0, 1, 2, 3)
+        self.mlps = nn.ModuleList()
+        for i in range(4):
+            self.add_module(f"norm{i}", nn.InstanceNorm3d(dims[i]))
+            self.mlps.append(MlpChannel(dims[i], 2 * dims[i]))
+
+    def forward(self, x):
+        outs = []
+        for i in range(4):
+            x = self.downsample_layers[i](x)
+            x = self.gscs[i](x)
+            x = self.stages[i](x)
+            if i in self.out_indices:
+                x_out = getattr(self, f"norm{i}")(x)
+                outs.append(self.mlps[i](x_out))
+        return tuple(outs)
+
+
+class HilbertBranch(nn.Module):
+    """整卷 -> 128³ -> MambaEncoder，返回 stage3（8³ × dims[-1]）。
+
+    注意 `MlpChannel(hidden, 2*hidden)` 的输出是 `hidden`，不是 `2*hidden`；
+    参考实现里 UnetrBasicBlock 的 `in_channels=feat_size[i]` 也印证了这一点。
+    """
+
+    def __init__(self, in_chans=1, dims=(16, 32, 64, 128), depths=(2, 2, 2, 2),
+                 size=128):
+        super().__init__()
+        self.size = int(size)
+        maps = Hilbert3DMapper(sides=(64, 32, 16, 8)).hilbert3dMaps
+        self.encoder = MambaEncoder(in_chans, depths=tuple(depths),
+                                    dims=tuple(dims), hilbertMaps=maps)
+        self.out_dim = dims[-1]
+
+    def forward(self, x):
+        if tuple(x.shape[2:]) != (self.size,) * 3:
+            x = F.interpolate(x, size=(self.size,) * 3, mode="trilinear",
+                              align_corners=False)
+        return self.encoder(x)[-1]
+
+
+def demo():
+    """纯 CPU 的 Hilbert 双射自检；CUDA 可选跑一次前向/反向。"""
+    mp = Hilbert3DMapper(sides=(4,))
+    pts = mp.hilbert3dMaps[4]
+    assert len(pts) == 64 and len(set(pts)) == 64
+    side = 4
+    p = torch.tensor([x * side * side + y * side + z for x, y, z in pts])
+    assert torch.equal(p.sort().values, torch.arange(64))
+    p_inv = torch.empty_like(p)
+    p_inv[p] = torch.arange(64)
+    y = torch.arange(64, dtype=torch.float)
+    assert torch.equal(y[p][p_inv], y)
+    print("hilbert_mamba.demo ok")
+
+    if torch.cuda.is_available():
+        try:
+            m = HilbertBranch(dims=(8, 16, 32, 64)).cuda()
+            v = torch.randn(1, 1, 128, 128, 128, device="cuda")
+            out = m(v)
+            assert out.shape == (1, m.out_dim, 8, 8, 8), out.shape
+            out.mean().backward()
+            print("hilbert_mamba.demo cuda forward/backward ok")
+        except Exception as e:                            # noqa: BLE001
+            print(f"hilbert_mamba.demo cuda skipped: {e}")
+
+
+if __name__ == "__main__":
+    demo()

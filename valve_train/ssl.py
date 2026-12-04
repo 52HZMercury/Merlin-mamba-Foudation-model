@@ -1,18 +1,21 @@
-"""E3：Merlin 编码器的域内自监督，两种目标：
+"""E3：Merlin × HilbertMamba 的域内自监督，两种目标：
 
-    simsiam 双视图余弦相似度（默认，E3c；无负样本，projection + predictor + stop-grad）
-    mask    3D 掩码重建（SimMIM 式，只在被遮体素算 L1；历史对照）
+    mask    3D 掩码重建（SimMIM 式，默认，主线；只在被遮体素算 L1，mask 0.75）
+    simsiam 双视图余弦相似度（E3 对照；无负样本，projection + predictor + stop-grad）
 
-    # 默认 = E3c（SimSiam 100 ep / enc lr 1e-5）：
+    # 默认 = E3 SimMIM（100 ep）：
     bash run_ssl.sh
-    # SimMIM（历史对照）：
-    bash run_ssl.sh --objective mask --epochs 30
+    # SimSiam 对照：
+    bash run_ssl.sh --objective simsiam
     # 冒烟（直接调模块时自定 --out）
     python -m valve_train.ssl --out /tmp/ssl_smoke --epochs 1 --max-iters 2
 
-输出 logs/<TS>/encoder.pth：键带 `encode_image.i3_resnet.` 前缀，直接给下游当初始化：
-    python -m valve_train.train --grid merlin --fold 0 --arch merlin --adabn \
-        --merlin-ckpt logs/<TS>/encoder.pth
+输出：
+    dual  : logs/<TS>/encoder_dual.pth（键 merlin./hilbert./fuse.）
+    merlin: logs/<TS>/encoder.pth（键 encode_image.i3_resnet.）
+下游初始化：
+    python -m valve_train.train --grid merlin --fold 0 --arch dual --adabn \
+        --merlin-ckpt logs/<TS>/encoder_dual.pth
 
 数据：cases.json 里 split ∈ {pretrain, pretrain_ssl} 的裁剪图（零标签），先跑
 convert-pretrain --include-unlabeled → localize --fast → crop --center totalseg。
@@ -36,7 +39,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from valve_prep.common import GRIDS, WORK
 from valve_train.data import random_affine, warp
-from valve_train.merlin_net import MerlinUNet, build_encoder
+from valve_train.merlin_net import MerlinUNet, build_encoder, load_encoder_ckpt
 
 
 # ------------------------------------------------------------------ 数据
@@ -134,12 +137,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=None, help="输出目录（encoder.pth / log.csv）")
     ap.add_argument("--demo", action="store_true", help="只跑掩码自检")
-    ap.add_argument("--objective", default="simsiam", choices=["mask", "simsiam"],
-                    help="simsiam=双视图余弦相似度（默认，E3c）；mask=SimMIM 掩码重建")
+    ap.add_argument("--objective", default="mask", choices=["mask", "simsiam"],
+                    help="mask=SimMIM 掩码重建（默认，主线）；simsiam=双视图余弦相似度（E3 对照）")
+    ap.add_argument("--arch", default="dual", choices=["dual", "merlin"],
+                    help="dual=Merlin+HilbertMamba 双分支（默认）；merlin=旧单分支")
     ap.add_argument("--grid", default="merlin", choices=list(GRIDS))
-    ap.add_argument("--merlin-ckpt", default=None, help="默认 release 权重")
+    ap.add_argument("--merlin-ckpt", default=None,
+                    help="初始化权重：dual ckpt 或旧 E3c；默认 release Merlin 权重")
     ap.add_argument("--epochs", type=int, default=0,
-                    help="0 = simsiam 100 / mask 30（E3c / 最初 E3 的预算）")
+                    help="0 = 100（SimMIM 主线 / SimSiam 对照同预算）")
     ap.add_argument("--iters", type=int, default=100, help="每 epoch 的 iter 数")
     ap.add_argument("--batch", type=int, default=4)
     ap.add_argument("--lr", type=float, default=2e-4, help="解码器 / 投影头 lr")
@@ -147,7 +153,7 @@ def main():
     ap.add_argument("--wd", type=float, default=1e-5)
     ap.add_argument("--warmup", type=int, default=100, help="warmup iter 数")
     ap.add_argument("--block", type=int, default=16)
-    ap.add_argument("--mask-ratio", type=float, default=0.6)
+    ap.add_argument("--mask-ratio", type=float, default=0.75)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--max-iters", type=int, default=0,
                     help=">0 时每 epoch 只跑这么多 iter（冒烟用）")
@@ -159,7 +165,7 @@ def main():
     if not args.out:
         ap.error("--out 必填（或用 --demo）")
     if args.epochs <= 0:
-        args.epochs = 100 if args.objective == "simsiam" else 30
+        args.epochs = 100
 
     torch.manual_seed(args.seed)
     torch.backends.cudnn.benchmark = True
@@ -173,40 +179,88 @@ def main():
                         shuffle=True, num_workers=args.workers, pin_memory=True,
                         drop_last=True, persistent_workers=args.workers > 0)
     print(f"ssl pool={len(paths)} shape={shape} batch={args.batch} "
-          f"objective={args.objective}")
+          f"objective={args.objective} arch={args.arch}")
 
+    feat_dim = 2048 + 128 if args.arch == "dual" else 2048   # Merlin 2048 + Hilbert stage3 128
     if args.objective == "mask":
         # adabn=True：编码器 BN 用预训练池数据重估统计量（同 E2 的结论）
-        model = MerlinUNet(1, ckpt=args.merlin_ckpt, adabn=True).to(device)
+        if args.arch == "dual":
+            model = MerlinUNet(1, ckpt=None, adabn=True, dual=True)
+            if args.merlin_ckpt:
+                load_encoder_ckpt(model, args.merlin_ckpt)
+        else:
+            model = MerlinUNet(1, ckpt=args.merlin_ckpt, adabn=True)
+        model.to(device)
         # 重建头不是热图头：重新初始化（MerlinUNet 的零权重 + bias −4 是给稀疏热图用的，
         # 重建目标满图都是信号）
         torch.nn.init.kaiming_normal_(model.head.weight)
         torch.nn.init.zeros_(model.head.bias)
-        enc_params = [p for p in model.encoder.parameters() if p.requires_grad]
+        enc_params = [p for n, p in model.named_parameters()
+                      if n.startswith("encoder.") and p.requires_grad]
+        new_params = [p for n, p in model.named_parameters()
+                      if n.startswith("hilbert") and p.requires_grad]
         head_params = [p for n, p in model.named_parameters()
-                       if not n.startswith("encoder.") and p.requires_grad]
+                       if not n.startswith("encoder.") and not n.startswith("hilbert")
+                       and p.requires_grad]
         clip_params = list(model.parameters())
 
         def save_sd():
-            return {f"encode_image.i3_resnet.{k}": v
-                    for k, v in model.encoder.state_dict().items()}
+            if args.arch != "dual":
+                return {f"encode_image.i3_resnet.{k}": v
+                        for k, v in model.encoder.state_dict().items()}
+            sd = {}
+            for k, v in model.encoder.state_dict().items():
+                sd[f"merlin.{k}"] = v
+            for k, v in model.hilbert.state_dict().items():
+                sd[f"hilbert.{k}"] = v
+            for k, v in model.hilbert_proj.state_dict().items():
+                sd[f"fuse.{k}"] = v
+            return sd
     else:
-        model = build_encoder(args.merlin_ckpt).to(device)
-        model.train()                     # AdaBN：BN 用预训练池重估
-        heads = SimSiamHeads().to(device)
-        enc_params = [p for p in model.parameters() if p.requires_grad]
-        head_params = list(heads.parameters())
-        clip_params = list(model.parameters()) + list(head_params)
+        if args.arch == "dual":
+            model = MerlinUNet(1, ckpt=None, adabn=True, dual=True)
+            if args.merlin_ckpt:
+                load_encoder_ckpt(model, args.merlin_ckpt)
+            model.to(device)
+            model.train()                 # AdaBN：BN 用预训练池重估
+            heads = SimSiamHeads(dim=feat_dim).to(device)
+            enc_params = [p for n, p in model.named_parameters()
+                          if n.startswith("encoder.") and p.requires_grad]
+            new_params = [p for n, p in model.named_parameters()
+                          if n.startswith("hilbert") and p.requires_grad]
+            head_params = list(heads.parameters())
+            clip_params = list(model.parameters()) + list(head_params)
 
-        def save_sd():
-            return {f"encode_image.i3_resnet.{k}": v
-                    for k, v in model.state_dict().items()}
+            def save_sd():
+                sd = {}
+                for k, v in model.encoder.state_dict().items():
+                    sd[f"merlin.{k}"] = v
+                for k, v in model.hilbert.state_dict().items():
+                    sd[f"hilbert.{k}"] = v
+                for k, v in model.hilbert_proj.state_dict().items():
+                    sd[f"fuse.{k}"] = v
+                return sd
+        else:
+            model = build_encoder(args.merlin_ckpt).to(device)
+            model.train()                 # AdaBN：BN 用预训练池重估
+            heads = SimSiamHeads(dim=feat_dim).to(device)
+            enc_params = [p for p in model.parameters() if p.requires_grad]
+            new_params = []
+            head_params = list(heads.parameters())
+            clip_params = list(model.parameters()) + list(head_params)
 
-    opt = torch.optim.AdamW([{"params": head_params, "lr": args.lr},
-                             {"params": enc_params, "lr": args.enc_lr}],
-                            weight_decay=args.wd)
+            def save_sd():
+                return {f"encode_image.i3_resnet.{k}": v
+                        for k, v in model.state_dict().items()}
+
+    groups = [{"params": head_params, "lr": args.lr},
+              {"params": enc_params, "lr": args.enc_lr}]
+    if new_params:
+        groups.append({"params": new_params, "lr": args.lr})
+    opt = torch.optim.AdamW(groups, weight_decay=args.wd)
     print(f"param groups: head {sum(p.numel() for p in head_params)/1e6:.1f}M @ {args.lr}, "
-          f"encoder {sum(p.numel() for p in enc_params)/1e6:.1f}M @ {args.enc_lr}")
+          f"encoder {sum(p.numel() for p in enc_params)/1e6:.1f}M @ {args.enc_lr}, "
+          f"hilbert {sum(p.numel() for p in new_params)/1e6:.1f}M @ {args.lr}")
 
     per_epoch = args.max_iters or args.iters
     total = args.epochs * per_epoch
@@ -227,6 +281,7 @@ def main():
     if new:
         w.writeheader()
 
+    ck_name = "encoder_dual.pth" if args.arch == "dual" else "encoder.pth"
     it_global = 0
     for ep in range(args.epochs):
         t0, acc, n = time.time(), 0.0, 0
@@ -244,8 +299,14 @@ def main():
                 v1, v2 = warp(x, r1, t1, shape), warp(x, r2, t2, shape)
                 with torch.autocast("cuda", dtype=torch.bfloat16,
                                     enabled=device.type == "cuda"):
-                    f1 = encode_feat(model, v1)
-                    f2 = encode_feat(model, v2)
+                    if args.arch == "dual":
+                        f1m, f1h = model.forward_ssl(v1)
+                        f2m, f2h = model.forward_ssl(v2)
+                        f1 = torch.cat([f1m, f1h], dim=-1)
+                        f2 = torch.cat([f2m, f2h], dim=-1)
+                    else:
+                        f1 = encode_feat(model, v1)
+                        f2 = encode_feat(model, v2)
                 z1, p1 = heads(f1.float())
                 z2, p2 = heads(f2.float())
                 loss = -(F.cosine_similarity(p1, z2.detach(), dim=-1).mean()
@@ -266,11 +327,11 @@ def main():
                "sec": dt, "lr": opt.param_groups[0]["lr"]}
         w.writerow(row); f.flush()
         # 每个 epoch 覆盖存一次编码器（~0.5 GB，写一次秒级）
-        torch.save(save_sd(), f"{args.out}/encoder.pth")
+        torch.save(save_sd(), f"{args.out}/{ck_name}")
         print(f"ep {ep:3d} loss {row['loss']:.4f} {dt:5.1f}s "
               f"({dt/max(n,1):.2f}s/iter, {n} iter) [{it_global}/{total}]", flush=True)
     f.close()
-    print(f"done. encoder -> {args.out}/encoder.pth")
+    print(f"done. encoder -> {args.out}/{ck_name}")
 
 
 if __name__ == "__main__":

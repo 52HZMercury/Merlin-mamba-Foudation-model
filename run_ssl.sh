@@ -1,25 +1,27 @@
 #!/bin/bash
 # 用法: bash run_ssl.sh [其余 ssl.py 参数]
-#   默认 = E3c：SimSiam，100 epoch，enc lr 1e-5（§12.7/§12.8 的最优配置）
-#   历史对照：bash run_ssl.sh --objective mask --epochs 30
+#   默认 = E3（v1.0）：SimMIM，Merlin + HilbertMamba 双分支，100 epoch
+#   SimSiam 对照：bash run_ssl.sh --objective simsiam
+#   旧单分支：ARCH=merlin bash run_ssl.sh
 #
 # 每次启动：
-#   logs/<YYYYmmdd_HHMMSS>/   ← encoder.pth、log.csv
+#   logs/<YYYYmmdd_HHMMSS>/   ← encoder_dual.pth、log.csv
 #   out.log                   ← 本次 stdout（覆盖上一次），终端 tail 实时看
-# 产物 encoder.pth 给下游微调：
-#   bash run_train.sh --grid merlin --fold N --arch merlin --adabn --merlin-ckpt logs/<TS>/encoder.pth
+# 产物给下游微调：
+#   bash run_train.sh --grid merlin --fold N --arch dual --adabn --merlin-ckpt logs/<TS>/encoder_dual.pth
 #
 # 训练用 setsid nohup 后台跑；Ctrl-C 只停 tail，不停训练。
 
 set -u
 cd "$(dirname "$0")" || exit 1
-PY=${PY:-$HOME/anaconda3/envs/ctafdm/bin/python}
+PY=${PY:-$HOME/anaconda3/envs/mamba-merlin/bin/python}
+ARCH=${ARCH:-dual}
 
 TS=$(date +%Y%m%d_%H%M%S)
 OUT=logs/$TS
 mkdir -p "$OUT"
 
-setsid nohup "$PY" -u -m valve_train.ssl "$@" --out "$OUT" > out.log 2>&1 < /dev/null &
+setsid nohup "$PY" -u -m valve_train.ssl --arch "$ARCH" "$@" --out "$OUT" > out.log 2>&1 < /dev/null &
 PID=$!
 echo "== ssl  $OUT  (pid $PID)"
 echo "== log  $(pwd)/out.log   权重 $OUT"

@@ -1,9 +1,10 @@
 #!/bin/bash
 # 用法: bash run_train.sh --grid merlin --fold 0 [其余 train.py 参数]
-#   E0: bash run_train.sh --grid merlin --fold 0
-#   E2: bash run_train.sh --grid merlin --fold 0 --arch merlin --adabn
-#   E3: bash run_train.sh --grid merlin --fold 0 --arch merlin --adabn \
-#         --merlin-ckpt logs/20261125_184020/encoder.pth
+#   E3（v1.0，默认）: 双分支初始化
+#     bash run_train.sh --grid merlin --fold 0 --adabn \
+#       --merlin-ckpt logs/<TS>/encoder_dual.pth
+#   E0 从零:  ARCH=segresnet bash run_train.sh --grid merlin --fold 0
+#   E2 单分支: ARCH=merlin bash run_train.sh --grid merlin --fold 0 --adabn
 #
 # 每次启动：
 #   logs/<YYYYmmdd_HHMMSS>/   ← 权重 best/last.pth、log.csv、TensorBoard
@@ -13,13 +14,14 @@
 
 set -u
 cd "$(dirname "$0")" || exit 1
-PY=${PY:-$HOME/anaconda3/envs/ctafdm/bin/python}
+PY=${PY:-$HOME/anaconda3/envs/mamba-merlin/bin/python}
+ARCH=${ARCH:-dual}
 
 TS=$(date +%Y%m%d_%H%M%S)
 OUT=logs/$TS
 mkdir -p "$OUT"
 
-setsid nohup "$PY" -u -m valve_train.train "$@" --out "$OUT" > out.log 2>&1 < /dev/null &
+setsid nohup "$PY" -u -m valve_train.train --arch "$ARCH" "$@" --out "$OUT" > out.log 2>&1 < /dev/null &
 PID=$!
 echo "== run  $OUT  (pid $PID)"
 echo "== log  $(pwd)/out.log   权重 $OUT"

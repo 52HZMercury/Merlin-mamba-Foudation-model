@@ -19,6 +19,7 @@ from pathlib import Path
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 import torchvision
 
 _REPO = Path(__file__).resolve().parents[1]
@@ -95,12 +96,21 @@ class MerlinUNet(nn.Module):
     SKIP_CH = (1024, 512, 256, 64, 3)          # layer3, layer2, layer1, conv1, 原始输入
 
     def __init__(self, out_channels=5, widths=(256, 128, 64, 32, 16), ckpt=None,
-                 adabn=False):
+                 adabn=False, dual=False):
         super().__init__()
         assert len(widths) == 5
         self.adabn = adabn
+        self.dual = dual
         self.encoder = build_encoder(ckpt)
         self.proj = nn.Conv3d(2048, widths[0], 1)
+        if dual:
+            # HilbertMamba 只在 dual 路径 import；E0/E2 不需要 mamba_ssm
+            from valve_train.hilbert_mamba import HilbertBranch
+            self.hilbert = HilbertBranch()
+            self.hilbert_proj = nn.Conv3d(self.hilbert.out_dim, widths[0], 1)
+            # 零初始化：训练起点严格等于 Merlin-only（Hilbert 侧贡献为 0）
+            nn.init.zeros_(self.hilbert_proj.weight)
+            nn.init.zeros_(self.hilbert_proj.bias)
         dec = tuple(widths[1:]) + (widths[-1],)      # 5 级输出通道：128/64/32/16/16
         # Z 只降了 4 次（160→10），前 4 级要 2×，只有最后一级只在 X/Y 上 2×
         self.up = nn.ModuleList([_deconv(widths[i], dec[i], xy_only=False)
@@ -127,12 +137,64 @@ class MerlinUNet(nn.Module):
                     m.eval()
         return self
 
-    def forward(self, x):
+    def forward(self, x, return_feat=False):
         # 下游数据是 LPS，Merlin 预处理是 RAS：翻转 X/Y 两轴对齐，输出再翻回来。
         x = torch.flip(x, dims=(2, 3))
         _, _, skips = self.encoder(x)           # skips: [输入, conv1, layer1..4]
         y = self.proj(skips[5])
+        f_h = None
+        if self.dual:
+            h = self.hilbert(x)
+            h = F.interpolate(h, size=skips[5].shape[2:], mode="trilinear",
+                              align_corners=False)
+            y = y + self.hilbert_proj(h)
+            f_h = h.mean(dim=(2, 3, 4))
         for i, skip in enumerate(skips[4::-1]):
             y = self.up[i](y) + self.skip_proj[i](skip)
             y = self.blocks[i](y)
-        return torch.flip(self.head(y), dims=(2, 3))
+        out = torch.flip(self.head(y), dims=(2, 3))
+        if return_feat:
+            return out, skips[5].mean(dim=(2, 3, 4)), f_h
+        return out
+
+    def forward_ssl(self, x):
+        """SimSiam 用：只算两分支全局特征，不走解码器。"""
+        x = torch.flip(x, dims=(2, 3))
+        _, _, skips = self.encoder(x)
+        f_m = skips[5].mean(dim=(2, 3, 4))
+        if not self.dual:
+            return f_m, None
+        return f_m, self.hilbert(x).mean(dim=(2, 3, 4))
+
+
+def load_encoder_ckpt(model: nn.Module, path) -> None:
+    """加载预训练权重：兼容 `encoder_dual.pth`（merlin./hilbert./fuse.）和旧 E3c。
+
+    - dual checkpoint：Merlin 严格加载；有 hilbert./fuse. 就一起加载；
+      没有（旧 E3c）则只加载 Merlin，Hilbert 保持随机初始化。
+    - 旧 E3c：键带 `encode_image.i3_resnet.` 前缀，直接给 encoder。
+    """
+    sd = torch.load(path, map_location="cpu")
+    if any(k.startswith("merlin.") for k in sd):
+        p = "merlin."
+        model.encoder.load_state_dict(
+            {k[len(p):]: v for k, v in sd.items() if k.startswith(p)}, strict=True)
+        if getattr(model, "dual", False):
+            if any(k.startswith("hilbert.") for k in sd):
+                p = "hilbert."
+                model.hilbert.load_state_dict(
+                    {k[len(p):]: v for k, v in sd.items() if k.startswith(p)},
+                    strict=True)
+            if any(k.startswith("fuse.") for k in sd):
+                p = "fuse."
+                model.hilbert_proj.load_state_dict(
+                    {k[len(p):]: v for k, v in sd.items() if k.startswith(p)},
+                    strict=True)
+        return
+
+    p = "encode_image.i3_resnet."
+    if any(k.startswith(p) for k in sd):
+        model.encoder.load_state_dict(
+            {k[len(p):]: v for k, v in sd.items() if k.startswith(p)}, strict=True)
+        return
+    raise SystemExit(f"无法识别 encoder checkpoint 格式: {path}")
