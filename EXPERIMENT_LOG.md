@@ -19,9 +19,9 @@
 | 下游微调 | 420 例 huaxi GT，3 折 123/67、127/63、130/60 |
 | 外部验证 | carry 230 例 |
 | 编码器 | **Merlin I3ResNet（release 权重，BN 冻结）+ HilbertMamba（随机初始化）双分支** |
-| 预训练目标 | **SimMIM 掩码重建（E3-M / E3-H / E3 主线）**；E3 上再跑 SimSiam 对照 |
+| 预训练目标 | **SimMIM 主线（E3-M / E3-H / E3）**；**SimSiam 对照（E3-M-SS / E3-H-SS / E3-SS）** |
 | 下游任务 | 5 点 landmark；root / calc 分割；E5–E7 不变 |
-| 主问题 | 双分支 + SimMIM 相对 Merlin 单分支能提升多少？E3 上 SimMIM vs SimSiam 谁更好？ |
+| 主问题 | 3 分支（Merlin / HilbertMamba / 双分支）× 2 目标（SimMIM / SimSiam）的 2×3 对照 |
 
 **旧单分支参照线（已归档，只作对照，不参与新结论）**：
 
@@ -30,12 +30,13 @@
 | E0 SegResNetDS scratch | val MRE / SDR@5 | 3.23 ± 1.53 mm / 0.932 |
 | E2 Merlin release | val MRE / SDR@5 | 2.89 ± 0.38 mm / 0.924 |
 | E3-M Merlin + SimMIM（旧 E3b，100 ep） | val MRE / SDR@5 | 2.78 ± 0.32 mm / 0.923 |
-| E3c Merlin + SimSiam（仅作对照） | val MRE / SDR@5 | 2.67 ± 0.21 mm / 0.926 |
+| E3-M-SS Merlin + SimSiam（旧 E3c） | val MRE / SDR@5 | 2.67 ± 0.21 mm / 0.926 |
 | E4 root 整卷 | Dice / IoU | 0.948 ± 0.003 / 0.902 ± 0.006 |
 | E4 calc 滑窗 | Dice | 0.687 ± 0.039 |
 
 新臂必须用同一套折、同一套 recipe、同一套 420 例重跑后才可比；旧数字不能直接当新结论。
-E3-M 直接采用归档 E3b（长 SimMIM 100 ep）；E3c 只作为 E3 上 SimSiam 对照的参照。
+E3-M 用归档 E3b（长 SimMIM 100 ep），E3-M-SS 用归档 E3c（SimSiam 100 ep）；
+E3-H / E3-H-SS / E3 / E3-SS 待跑。
 
 ---
 
@@ -167,7 +168,7 @@ loss = 对称负余弦 + stop-grad
 
 ## 3. 预训练（E3）
 
-一次性，与折无关；产出给所有下游臂共用。**主线用 SimMIM**，E3 上再跑 SimSiam 对照。
+一次性，与折无关；产出给所有下游臂共用。**SimMIM 主线 + SimSiam 对照，3 分支 × 2 目标**。
 
 ### 3.1 SimMIM（E3-M / E3-H / E3 主线）
 
@@ -196,8 +197,7 @@ output: logs/<TS>/encoder_dual.pth
 
 ### 3.2 SimSiam（E3 对照）
 
-同 100 ep × 100 iter；双视图、对称负余弦 + stop-grad；只跑 E3（双分支）。
-旧单分支 E3c 归档作参照（2.67 ± 0.21；SSL `logs/20261125_184020`）。
+同 100 ep × 100 iter；双视图、对称负余弦 + stop-grad；三分支都跑。
 
 ```yaml
 objective: SimSiam
@@ -206,7 +206,23 @@ optimizer: Merlin 1e-5；Hilbert+fusion 2e-4；SSL heads 2e-4
 output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 ```
 
-**主比较**：E3（SimMIM）vs E3-M（SimMIM）vs E3-H（SimMIM）；E3 上再比较 SimMIM vs SimSiam。
+| ID | 分支 | 说明 |
+|---|---|---|
+| E3-M-SS | Merlin only | **SimSiam**；直接采用归档 E3c（100 ep，2.67 ± 0.21；SSL `logs/20261125_184020`） |
+| E3-H-SS | HilbertMamba only | **SimSiam**；与 E3-H 共用 `--arch hilbert` |
+| **E3-SS** | **Merlin + HilbertMamba** | **双分支 SimSiam 对照** |
+
+**主比较（2×3）**：
+
+| 分支 \ 目标 | SimMIM | SimSiam |
+|---|---|---|
+| Merlin | E3-M（归档 E3b） | E3-M-SS（归档 E3c） |
+| HilbertMamba | E3-H | E3-H-SS |
+| 双分支 | E3 | E3-SS |
+
+- 目标主效应：同分支下 SimMIM vs SimSiam。
+- 分支主效应：同目标下双分支 vs 单分支。
+- 交互：双分支的增益是否依赖预训练目标。
 
 ---
 
@@ -216,7 +232,7 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 
 - 数据：420 例 huaxi GT，3 折；每折 val 只含人工标注。
 - 目标：L / R / N / LCA / RCA 五点热图，逐点 MSE + SoftDice（并集前景掩蔽）+ AdaptiveWing。
-- 初始化：E3 的 `encoder_dual.pth`；对照 E0 scratch、E2 Merlin、E3-M。
+- 初始化：E3 的 `encoder_dual.pth`；对照 E0 scratch、E2 Merlin、E3-M / E3-M-SS、E3-H / E3-H-SS、E3-SS。
 - 指标：val MRE（mm）、SDR@5 / SDR@10、>10 mm 病例数；按点、按 existence mask 统计。
 - 同一病例必须同一折；外部 carry 230 例单独报，不参与早停。
 
@@ -246,13 +262,17 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 | E0 | SegResNetDS scratch | — | landmark | 3 | 归档，作分母（`logs/20261123_151329` 等） |
 | E2 | Merlin release | — | landmark | 3 | 归档，作单分支对照（`logs/20261120_235633` 等） |
 | E3-M | Merlin + SimMIM | 2786 | landmark | 3 | 归档（旧 E3b，2.78 ± 0.32），作 SSL 对照 |
-| E3-H | HilbertMamba + SimMIM | 2786 | landmark | 3 | 待跑（消融；需补 `--arch hilbert`） |
-| **E3** | **Merlin + HilbertMamba** | **2786** | landmark | 3 | **SimMIM 主线 + SimSiam 对照，待跑** |
+| E3-M-SS | Merlin + SimSiam | 2786 | landmark | 3 | 归档（旧 E3c，2.67 ± 0.21），作 SSL 对照 |
+| E3-H | HilbertMamba + SimMIM | 2786 | landmark | 3 | 待跑（需补 `--arch hilbert`） |
+| E3-H-SS | HilbertMamba + SimSiam | 2786 | landmark | 3 | 待跑（需补 `--arch hilbert`） |
+| **E3** | **Merlin + HilbertMamba + SimMIM** | **2786** | landmark | 3 | **SimMIM 主臂，待跑** |
+| **E3-SS** | **Merlin + HilbertMamba + SimSiam** | **2786** | landmark | 3 | **SimSiam 对照，待跑** |
 | E4 | E3 encoder | — | root / calc 分割 | 3 × 2 | 待跑 |
 | E5–E7 | — | — | plane / points / LBBB | — | 不变，后续推进 |
 
-**判定**：E3（SimMIM）相对 E3-M（SimMIM）的逐病例配对 Wilcoxon p<0.05；
-E3 上 SimMIM vs SimSiam 同折配对比较；分割以 root Dice ≥ 0.948、calc 滑窗 Dice ≥ 0.687 为不退化线。
+**判定**：2×3 因子对照（分支 × 目标）。主对比 E3（SimMIM）vs E3-M（SimMIM）vs E3-H（SimMIM）；
+目标对比 E3 vs E3-SS；逐病例配对 Wilcoxon p<0.05 才算改进。分割以 root Dice ≥ 0.948、
+calc 滑窗 Dice ≥ 0.687 为不退化线。
 
 ---
 
@@ -306,18 +326,20 @@ norm: 固定 [−1000, 1000] → [0, 1]
   旧远程已改名 `old-origin`）。
 - Merlin release checkpoint：复用旧仓库的 `Merlin/merlin/models/checkpoints/`（1.1 GB，符号链接）。
 - 旧 E3b SimMIM 权重：`logs/20261125_120053/encoder.pth`（E3-M 复用）。
-- 旧 E3c SimSiam 权重：`logs/20261125_184020/encoder.pth`（E3 的 SimSiam 对照参照）。
-- 归档日志（E0 / E2 / E3-M / E3c 共 14 个日期目录）已从旧仓库硬链接到
+- 旧 E3c SimSiam 权重：`logs/20261125_184020/encoder.pth`（E3-M-SS 复用）。
+- 归档日志（E0 / E2 / E3-M / E3-M-SS 共 14 个日期目录）已从旧仓库硬链接到
   `~/program/Merlin-mamba-Foudation-model/logs/`（22 GB，硬链接不额外占空间）。
 
 | 阶段 | 预估 | 说明 |
 |---|---|---|
 | E3 SimMIM 预训练 | **~8–10 h（实测 3.57 s/iter，首 iter）** | batch 4，单视图 + 重建解码器；旧 E3b 单分支 2.80 h |
-| E3 SimSiam 对照 | **~8 h**（实测 2.88 s/iter × 10,000 iter） | batch 4，双视图；首 iter 含数据加载 |
+| E3-SS SimSiam 对照 | **~8 h**（实测 2.88 s/iter × 10,000 iter） | batch 4，双视图；首 iter 含数据加载 |
 | E3-H SimMIM 消融 | 2–3 h | 只跑 Hilbert 分支 |
+| E3-H-SS SimSiam 消融 | 2–3 h | 只跑 Hilbert 分支 + SimSiam |
+| E3-M / E3-M-SS | 0 h | 归档 E3b / E3c，不重跑 |
 | 下游 3 折（每臂） | 4–5 h | 与旧 E3 的 4.23 h 同量级 |
 | root + calc 3 折 | 8–10 h | 旧 E4 实测 6.5 + 2.6 h |
-| 合计（主臂 + SimSiam 对照 + 分割） | **~30 h** | 不含 E3-H 和 E5–E7 |
+| 合计（E3 + E3-SS + E3-H/H-SS + 分割） | **~35–40 h** | 不含 E5–E7 |
 
 ---
 
@@ -356,8 +378,9 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 
 **下一步**：
 1. E3 SimMIM 100 epoch（`bash run_ssl.sh`），预计 **~8–10 h**。
-2. E3 SimSiam 对照（`bash run_ssl.sh --objective simsiam`），预计 **~8 h**。
-3. E3-H（需补 `--arch hilbert`）；下游 3 折；E4 分割。
+2. E3-SS SimSiam 对照（`bash run_ssl.sh --objective simsiam`），预计 **~8 h**。
+3. E3-H / E3-H-SS（需补 `--arch hilbert`）；下游 3 折；E4 分割。
+   E3-M / E3-M-SS 直接用归档 E3b / E3c，不重跑。
 
 ---
 
@@ -366,9 +389,9 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 风险 | 对策 |
 |---|---|
 | `mamba_ssm` 在 Blackwell / sm_120 上编译或运行失败 | 环境已编译；先跑 `hilbert_mamba.py` 和 2-iter 冒烟确认 kernel 真能跑；失败再退纯 PyTorch |
-| Hilbert 分支被融合层忽略（梯度太小） | 融合侧零初始化 + 独立 lr 2e-4；监控两分支特征范数；E3-H 消融 |
+| Hilbert 分支被融合层忽略（梯度太小） | 融合侧零初始化 + 独立 lr 2e-4；监控两分支特征范数；E3-H / E3-H-SS 消融 |
 | SimMIM 重建头 + 零初始化融合让 Hilbert 分支起步慢 | `hilbert_proj` 只零初始化一次，第一步后即更新；监控两分支梯度范数 |
-| SimSiam 对照坍缩 | 沿用旧 E3c 的 stop-grad + 对称损失；loss 长期贴近 −1 时降 lr / 加 predictor |
+| SimSiam 对照坍缩 | 沿用旧 E3c（E3-M-SS）的 stop-grad + 对称损失；loss 长期贴近 −1 时降 lr / 加 predictor |
 | 双分支显存不够（batch 4） | 先测峰值；不够则 batch 2 + 梯度累积 2，保持等效 batch 4 |
 | Hilbert 64³ 序列（262k token）显存/速度超预期 | 参考 CT_Seg 用 batch 2；先 batch 1/2 实测；OOM 则减 depths 或把 stem 步长改大（从 32³ 起步） |
 | 新分支破坏 Merlin 预训练特征 | Merlin BN 冻结、lr 1e-5；融合零初始化；前 100 iter 只训新分支（可选 warmup） |
@@ -379,12 +402,12 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 
 ## 11. 待确认
 
-1. 预训练目标：SimMIM 为 E3-M / E3-H / E3 主线；E3 上再跑 SimSiam 对照。旧 E3b（SimMIM）/ E3c（SimSiam）归档。
+1. 预训练目标：SimMIM 主线 E3-M / E3-H / E3；SimSiam 对照 E3-M-SS / E3-H-SS / E3-SS。旧 E3b / E3c 分别归档为 E3-M / E3-M-SS。
 2. Hilbert 分支用 Bi-Mamba v3 还是标准 Mamba？已装 v3，默认按参考实现走。
 3. 融合只在 bottleneck 还是也做多尺度 skip 融合？默认只做 bottleneck（最小改动）。
 4. E0 / E2 是否重跑？默认复用归档数字作参照线；若审稿要求严格同批，再各补 3 折。
 5. 服务器新目录 `~/program/Merlin-mamba-Foudation-model` 只放代码；数据继续读旧目录 `WORK`，确认可接受。
-6. E3-H 需要 `--arch hilbert`（Hilbert-only + 解码器），当前只有 `merlin` / `dual`；先补代码再跑。
+6. E3-H / E3-H-SS 需要 `--arch hilbert`（Hilbert-only + 解码器），当前只有 `merlin` / `dual`；先补代码再跑。
 
 ---
 
@@ -399,15 +422,17 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | E0 | SegResNetDS scratch | 4.991 / 2.406 / 2.289 | 3.23 ± 1.53 | 0.932 | `20261123_151329` / `20261123_175705` / `20261123_224747` |
 | E2 | Merlin release | 2.862 / 3.274 / 2.521 | 2.89 ± 0.38 | 0.924 | `20261120_235633` / `20261121_021601` / `20261121_031215` |
 | E3-M | Merlin + SimMIM 100 ep | 3.026 / 2.897 / 2.421 | **2.78 ± 0.32** | 0.923 | SSL `20261125_120053`；fold `20261125_143415` / `20261125_154918` / `20261125_170423` |
-| E3c | Merlin + SimSiam 100 ep（对照） | 2.665 / 2.886 / 2.462 | **2.67 ± 0.21** | 0.926 | SSL `20261125_184020`；fold `20261125_212250` / `20261125_224049` / `20261126_000251` |
+| E3-M-SS（旧 E3c） | Merlin + SimSiam 100 ep | 2.665 / 2.886 / 2.462 | **2.67 ± 0.21** | 0.926 | SSL `20261125_184020`；fold `20261125_212250` / `20261125_224049` / `20261126_000251` |
 
-> 以上是旧单分支结果，只作参照；新双分支 E3 / E3-H 必须同折、同 recipe、同 420 例重跑后才可比。
+> 以上是旧单分支结果，只作参照；新 E3 / E3-SS（双分支）与 E3-H / E3-H-SS（Hilbert 单分支）
+> 必须同折、同 recipe、同 420 例重跑后才可比。
 
 ### 12.2 新日志记录
 
 | 日期 | ID | 内容 | 结果 | 结论 |
 |---|---|---|---|---|
 | 2026-12-04 | ENV | `mamba-merlin` 环境 | `mamba_ssm 1.0.1` + `causal-conv1d 1.5.3` + conv fallback；sm_120 fwd/bwd ok | 可训练 |
+| 2026-12-04 | matrix | E3 增加 Merlin / HilbertMamba + SimSiam | 2×3 分支 × 目标对照；E3-M-SS 归档 E3c | 待跑 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
