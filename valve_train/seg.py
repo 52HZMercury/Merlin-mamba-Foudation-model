@@ -186,7 +186,10 @@ def main():
     ap.add_argument("--split", default=None, help="external：只评估 carry 外部集")
     ap.add_argument("--eval-ckpt", default=None, help="--split external 时加载的 best.pth")
     ap.add_argument("--out", default=None)
-    ap.add_argument("--arch", default="merlin", choices=["merlin", "segresnet", "dual"])
+    ap.add_argument("--arch", default="merlin",
+                    choices=["merlin", "segresnet", "dual", "basicunet",
+                             "segresnet_plain", "unetr", "merlin_scratch",
+                             "dual_scratch"])
     ap.add_argument("--adabn", action="store_true")
     ap.add_argument("--merlin-ckpt", default=None,
                     help="Merlin 编码器初始化（E3c: logs/20261125_184020/encoder.pth）")

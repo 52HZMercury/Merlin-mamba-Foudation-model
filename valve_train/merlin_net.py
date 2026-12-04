@@ -52,10 +52,12 @@ I3ResNet = _load_i3res()
 DEFAULT_CKPT = _REPO / "Merlin/merlin/models/checkpoints/i3_resnet_clinical_longformer_best_clip_04-02-2024_23-21-36_epoch_99.pt"
 
 
-def build_encoder(ckpt=None) -> I3ResNet:
+def build_encoder(ckpt=None, scratch=False) -> I3ResNet:
     # 只用 resnet152 的结构；权重随后被 Merlin checkpoint 全部覆盖，不下载 ImageNet 权重
     enc = I3ResNet(torchvision.models.resnet152(weights=None), class_nb=1692,
                    conv_class=True, return_skips=True)
+    if scratch:
+        return enc
     sd = torch.load(Path(ckpt) if ckpt else DEFAULT_CKPT, map_location="cpu")
     p = "encode_image.i3_resnet."
     enc.load_state_dict({k[len(p):]: v for k, v in sd.items() if k.startswith(p)},
@@ -96,12 +98,13 @@ class MerlinUNet(nn.Module):
     SKIP_CH = (1024, 512, 256, 64, 3)          # layer3, layer2, layer1, conv1, 原始输入
 
     def __init__(self, out_channels=5, widths=(256, 128, 64, 32, 16), ckpt=None,
-                 adabn=False, dual=False):
+                 adabn=False, dual=False, scratch=False):
         super().__init__()
         assert len(widths) == 5
         self.adabn = adabn
         self.dual = dual
-        self.encoder = build_encoder(ckpt)
+        self.scratch = scratch
+        self.encoder = build_encoder(ckpt, scratch=scratch)
         self.proj = nn.Conv3d(2048, widths[0], 1)
         if dual:
             # HilbertMamba 只在 dual 路径 import；E0/E2 不需要 mamba_ssm
@@ -131,7 +134,7 @@ class MerlinUNet(nn.Module):
         super().train(mode)
         # 编码器 BN 默认 eval（用 Merlin 的 running stats）；--adabn 保持 train，
         # 用 CTA 数据重估统计量（实测比冻结 BN 好很多）
-        if mode and not self.adabn:
+        if mode and not self.adabn and not self.scratch:
             for m in self.encoder.modules():
                 if isinstance(m, nn.modules.batchnorm._BatchNorm):
                     m.eval()

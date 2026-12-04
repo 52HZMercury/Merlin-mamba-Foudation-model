@@ -45,7 +45,31 @@ def build_model(arch: str, out_channels: int, init_filters: int, blocks_down,
         if merlin_ckpt:
             load_encoder_ckpt(model, merlin_ckpt)
         return model
-    raise SystemExit(f"arch={arch} 还没实现（可选 segresnet / merlin / dual）")
+    if arch == "basicunet":
+        from monai.networks.nets import BasicUNet
+        return BasicUNet(spatial_dims=3, in_channels=1, out_channels=out_channels,
+                         features=(16, 32, 64, 128, 256, 16))
+    if arch == "segresnet_plain":
+        from monai.networks.nets import SegResNet
+        return SegResNet(spatial_dims=3, in_channels=1, out_channels=out_channels,
+                         init_filters=16, blocks_down=(1, 2, 2, 4),
+                         blocks_up=(1, 1, 1), norm="instance")
+    if arch == "unetr":
+        # 固定整卷尺寸；计算量小但只适合整卷（calc patch 不用它）
+        from monai.networks.nets import UNETR
+        return UNETR(in_channels=1, out_channels=out_channels,
+                     img_size=(224, 224, 160), feature_size=16, hidden_size=256,
+                     mlp_dim=512, num_heads=4, norm_name="instance",
+                     res_block=True, dropout_rate=0.0, spatial_dims=3)
+    if arch == "merlin_scratch":
+        from valve_train.merlin_net import MerlinUNet
+        return MerlinUNet(out_channels, ckpt=None, adabn=adabn, scratch=True)
+    if arch == "dual_scratch":
+        from valve_train.merlin_net import MerlinUNet
+        return MerlinUNet(out_channels, ckpt=None, adabn=adabn, dual=True,
+                          scratch=True)
+    raise SystemExit(f"arch={arch} 还没实现（可选 segresnet / merlin / dual / "
+                     f"basicunet / segresnet_plain / unetr / merlin_scratch / dual_scratch）")
 
 
 # ------------------------------------------------------------------ 评估
@@ -81,7 +105,10 @@ def main():
     ap.add_argument("--fold", type=int, default=0)
     ap.add_argument("--split", default=None, help="外部集名字，如 carry_external；给了就不折")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--arch", default="segresnet", choices=["segresnet", "merlin", "dual"])
+    ap.add_argument("--arch", default="segresnet",
+                    choices=["segresnet", "merlin", "dual", "basicunet",
+                             "segresnet_plain", "unetr", "merlin_scratch",
+                             "dual_scratch"])
     ap.add_argument("--adabn", action="store_true",
                     help="merlin：编码器 BN 保持 train 模式，用 CTA 数据重估 running stats")
     ap.add_argument("--merlin-ckpt", default=None, help="默认 Merlin/merlin/models/checkpoints/ 下的 release 权重")

@@ -21,7 +21,7 @@
 | 编码器 | **Merlin I3ResNet（release 权重，BN 冻结）+ HilbertMamba（随机初始化）双分支** |
 | 预训练目标 | **SimMIM 主线（E3-M / E3-H / E3）**；**SimSiam 对照（E3-M-SS / E3-H-SS / E3-SS）** |
 | 下游任务 | 5 点 landmark；root / calc 分割；E5–E7 不变 |
-| 主问题 | 3 分支（Merlin / HilbertMamba / 双分支）× 2 目标（SimMIM / SimSiam）的 2×3 对照 |
+| 主问题 | 3 分支 × 2 目标的 2×3 对照；相对小型 CNN/Transformer 基线（B1–B3）与 scratch 架构对照（B4/B5） |
 
 **旧单分支参照线（已归档，只作对照，不参与新结论）**：
 
@@ -224,6 +224,22 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 - 分支主效应：同目标下双分支 vs 单分支。
 - 交互：双分支的增益是否依赖预训练目标。
 
+### 3.3 下游基线（从零，不预训练）
+
+这些基线只在 420 例下游 GT 上训练，不碰预训练池；用来回答"双分支 + 预训练到底赢在哪"。
+
+| ID | 模型 | 参数量 | 用途 | 状态 |
+|---|---|---|---|---|
+| B1 | BasicUNet3D（features 16/32/64/128/256/16） | 5.7 M | 小型 CNN 基线 | 1-iter smoke 通过 |
+| B2 | SegResNet3D（init_filters=16，blocks 1/2/2/4） | 4.7 M | 经典残差 CNN 基线 | 1-iter smoke 通过 |
+| B3 | UNETR3D（feature 16 / hidden 256 / heads 4） | 10.9 M | 小型 Transformer 基线 | 1-iter smoke 通过 |
+| B4 | Merlin scratch（I3ResNet 随机初始化） | 124.9 M | 架构对照：Merlin 权重 vs 架构 | 1-iter smoke 通过 |
+| B5 | Dual scratch（Merlin + Hilbert 随机初始化） | 126.8 M | 架构对照：双分支 vs 预训练 | 1-iter smoke 通过 |
+
+- B1–B3 是"小模型也能到这个水平吗"的下界；B4/B5 分离"架构"与"预训练权重"的贡献。
+- 全部用 landmark 的同一折、同一 recipe、同一 420 例；不参与 E3 的 2×3 主判定。
+- `unetr` 固定整卷 `img_size=(224,224,160)`，只跑整卷任务（calc patch 不用它）。
+
 ---
 
 ## 4. 下游任务（不变）
@@ -261,6 +277,11 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 |---|---|---|---|---|---|
 | E0 | SegResNetDS scratch | — | landmark | 3 | 归档，作分母（`logs/20261123_151329` 等） |
 | E2 | Merlin release | — | landmark | 3 | 归档，作单分支对照（`logs/20261120_235633` 等） |
+| B1 | BasicUNet3D scratch | — | landmark | 3 | 小型 CNN 基线（5.7M） |
+| B2 | SegResNet3D scratch | — | landmark | 3 | 经典残差 CNN 基线（4.7M） |
+| B3 | UNETR3D scratch | — | landmark | 3 | 小型 Transformer 基线（10.9M） |
+| B4 | Merlin scratch | — | landmark | 3 | 架构对照（124.9M） |
+| B5 | Dual scratch | — | landmark | 3 | 架构对照（126.8M） |
 | E3-M | Merlin + SimMIM | 2786 | landmark | 3 | 归档（旧 E3b，2.78 ± 0.32），作 SSL 对照 |
 | E3-M-SS | Merlin + SimSiam | 2786 | landmark | 3 | 归档（旧 E3c，2.67 ± 0.21），作 SSL 对照 |
 | E3-H | HilbertMamba + SimMIM | 2786 | landmark | 3 | 待跑（需补 `--arch hilbert`） |
@@ -271,8 +292,8 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 | E5–E7 | — | — | plane / points / LBBB | — | 不变，后续推进 |
 
 **判定**：2×3 因子对照（分支 × 目标）。主对比 E3（SimMIM）vs E3-M（SimMIM）vs E3-H（SimMIM）；
-目标对比 E3 vs E3-SS；逐病例配对 Wilcoxon p<0.05 才算改进。分割以 root Dice ≥ 0.948、
-calc 滑窗 Dice ≥ 0.687 为不退化线。
+目标对比 E3 vs E3-SS；逐病例配对 Wilcoxon p<0.05 才算改进。B1–B5 只作参照，不参与主判定。
+分割以 root Dice ≥ 0.948、calc 滑窗 Dice ≥ 0.687 为不退化线。
 
 ---
 
@@ -338,8 +359,12 @@ norm: 固定 [−1000, 1000] → [0, 1]
 | E3-H-SS SimSiam 消融 | 2–3 h | 只跑 Hilbert 分支 + SimSiam |
 | E3-M / E3-M-SS | 0 h | 归档 E3b / E3c，不重跑 |
 | 下游 3 折（每臂） | 4–5 h | 与旧 E3 的 4.23 h 同量级 |
+| B1/B2 各 3 折 | 4–6 h / 臂 | 小 CNN，预计比 E0 快 |
+| B3 3 折 | 6–8 h / 臂 | 小 Transformer，偏慢 |
+| B4 / B5 各 3 折 | 5–6 h / 臂 | 与 E2/E3 同量级 |
 | root + calc 3 折 | 8–10 h | 旧 E4 实测 6.5 + 2.6 h |
-| 合计（E3 + E3-SS + E3-H/H-SS + 分割） | **~35–40 h** | 不含 E5–E7 |
+| 合计（E3 + E3-SS + E3-H/H-SS + 分割） | **~35–40 h** | 不含 E5–E7 和 B1–B5 |
+| 基线 B1–B5（各 3 折） | **~25–30 h** | 按预算选跑 |
 
 ---
 
@@ -350,10 +375,11 @@ norm: 固定 [−1000, 1000] → [0, 1]
 ```
 valve_train/
 ├── hilbert_mamba.py   # CT_Seg MambaEncoder 移植；Hilbert 双射 demo
-├── merlin_net.py      # MerlinUNet(dual=True)：Hilbert 分支 + 零初始化融合 + forward_ssl
+├── merlin_net.py      # MerlinUNet(dual=True, scratch=True)：Hilbert 分支 + 融合 + forward_ssl
 ├── ssl.py             # --arch dual（默认）；SimMIM（mask 0.75，默认）/ SimSiam；三组 lr
-├── train.py           # --arch dual；加载 encoder_dual.pth / 旧 encoder.pth（E3b/E3c）
-└── seg.py             # --arch dual
+├── train.py           # --arch dual / merlin / dual_scratch / merlin_scratch /
+│                      #   basicunet / segresnet_plain / unetr
+└── seg.py             # 同上（unetr 固定整卷，只跑整卷任务）
 run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 ```
 
@@ -381,6 +407,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 2. E3-SS SimSiam 对照（`bash run_ssl.sh --objective simsiam`），预计 **~8 h**。
 3. E3-H / E3-H-SS（需补 `--arch hilbert`）；下游 3 折；E4 分割。
    E3-M / E3-M-SS 直接用归档 E3b / E3c，不重跑。
+4. B1–B5 基线（各 3 折，按预算）：B1–B3 小模型，B4/B5 架构对照。
 
 ---
 
@@ -408,6 +435,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 4. E0 / E2 是否重跑？默认复用归档数字作参照线；若审稿要求严格同批，再各补 3 折。
 5. 服务器新目录 `~/program/Merlin-mamba-Foudation-model` 只放代码；数据继续读旧目录 `WORK`，确认可接受。
 6. E3-H / E3-H-SS 需要 `--arch hilbert`（Hilbert-only + 解码器），当前只有 `merlin` / `dual`；先补代码再跑。
+7. 基线跑几折？默认 B1–B5 各 3 折；预算紧时 B1/B2 先 1 折筛选，B3/B4/B5 保留 3 折。
 
 ---
 
@@ -433,6 +461,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 |---|---|---|---|---|
 | 2026-12-04 | ENV | `mamba-merlin` 环境 | `mamba_ssm 1.0.1` + `causal-conv1d 1.5.3` + conv fallback；sm_120 fwd/bwd ok | 可训练 |
 | 2026-12-04 | matrix | E3 增加 Merlin / HilbertMamba + SimSiam | 2×3 分支 × 目标对照；E3-M-SS 归档 E3c | 待跑 |
+| 2026-12-04 | baseline smoke | B1–B5，1 iter | 5.7 / 4.7 / 10.9 / 124.9 / 126.8 M；train/val 通过 | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |

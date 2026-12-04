@@ -5,6 +5,8 @@
 #       --merlin-ckpt logs/<TS>/encoder_dual.pth
 #   E0 从零:  ARCH=segresnet bash run_train.sh --grid merlin --fold 0
 #   E2 单分支: ARCH=merlin bash run_train.sh --grid merlin --fold 0 --adabn
+#   基线/架构对照: ARCH=basicunet|segresnet_plain|unetr|merlin_scratch|dual_scratch
+#     （unetr 固定整卷 224×224×160）
 #
 # 每次启动：
 #   logs/<YYYYmmdd_HHMMSS>/   ← 权重 best/last.pth、log.csv、TensorBoard
