@@ -348,8 +348,8 @@ norm: 固定 [−1000, 1000] → [0, 1]
 - Merlin release checkpoint：复用旧仓库的 `Merlin/merlin/models/checkpoints/`（1.1 GB，符号链接）。
 - 旧 E3b SimMIM 权重：`logs/20261125_120053/encoder.pth`（E3-M 复用）。
 - 旧 E3c SimSiam 权重：`logs/20261125_184020/encoder.pth`（E3-M-SS 复用）。
-- 归档日志（E0 / E2 / E3-M / E3-M-SS 共 14 个日期目录）已从旧仓库硬链接到
-  `~/program/Merlin-mamba-Foudation-model/logs/`（22 GB，硬链接不额外占空间）。
+- 归档日志（E0 / E2 / E3-M / E3-M-SS 共 14 个日期目录）已复制到
+  `~/program/Merlin-mamba-Foudation-model/logs/`（独立副本，22 GB）。
 
 | 阶段 | 预估 | 说明 |
 |---|---|---|
@@ -442,6 +442,9 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 ## 12. 实验记录
 
 > 新日志从 v1.0 起，只记录双分支实验。旧记录见 `docs/EXPERIMENT_LOG_v0.22_archive.md`。
+>
+> run 目录统一遵循仓库约定：`logs/<YYYYmmdd_HHMMSS>/`（`log.csv` / `best.pth` / `last.pth`），
+> 根目录 `out.log`；`/logs/` 不提交 git。归档日志和每个新 run 都是独立目录（非硬链接）。
 
 ### 12.1 归档基线（2026-12-04 补录，旧单分支）
 
@@ -462,6 +465,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-04 | ENV | `mamba-merlin` 环境 | `mamba_ssm 1.0.1` + `causal-conv1d 1.5.3` + conv fallback；sm_120 fwd/bwd ok | 可训练 |
 | 2026-12-04 | matrix | E3 增加 Merlin / HilbertMamba + SimSiam | 2×3 分支 × 目标对照；E3-M-SS 归档 E3c | 待跑 |
 | 2026-12-04 | baseline smoke | B1–B5，1 iter | 5.7 / 4.7 / 10.9 / 124.9 / 126.8 M；train/val 通过 | 通过 |
+| 2026-12-04 | B1 fold 0 | BasicUNet3D scratch | `logs/20261204_175409`；ep0 loss 6.43，41.5 s/epoch | 运行中 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
