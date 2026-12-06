@@ -38,6 +38,9 @@
 E3-M 用归档 E3b（长 SimMIM 100 ep），E3-M-SS 用归档 E3c（SimSiam 100 ep）；
 E3-H / E3-H-SS / E3 / E3-SS 待跑。
 
+**新基线 B1（2026-12-05 完成）**：BasicUNet3D scratch，3 折 **3.59 ± 1.38 mm / SDR@5 0.913**；
+低于 E0（3.23），符合"小模型下界"预期。
+
 ---
 
 ## 1. 数据（不变）
@@ -230,7 +233,7 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 
 | ID | 模型 | 参数量 | 用途 | 状态 |
 |---|---|---|---|---|
-| B1 | BasicUNet3D（features 16/32/64/128/256/16） | 5.7 M | 小型 CNN 基线 | 1-iter smoke 通过 |
+| B1 | BasicUNet3D（features 16/32/64/128/256/16） | 5.7 M | 小型 CNN 基线 | ✅ 完成：3.59 ± 1.38 mm / SDR@5 0.913 |
 | B2 | SegResNet3D（init_filters=16，blocks 1/2/2/4） | 4.7 M | 经典残差 CNN 基线 | 1-iter smoke 通过 |
 | B3 | UNETR3D（feature 16 / hidden 256 / heads 4） | 10.9 M | 小型 Transformer 基线 | 1-iter smoke 通过 |
 | B4 | Merlin scratch（I3ResNet 随机初始化） | 124.9 M | 架构对照：Merlin 权重 vs 架构 | 1-iter smoke 通过 |
@@ -277,7 +280,7 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 |---|---|---|---|---|---|
 | E0 | SegResNetDS scratch | — | landmark | 3 | 归档，作分母（`logs/20261123_151329` 等） |
 | E2 | Merlin release | — | landmark | 3 | 归档，作单分支对照（`logs/20261120_235633` 等） |
-| B1 | BasicUNet3D scratch | — | landmark | 3 | 小型 CNN 基线（5.7M） |
+| B1 | BasicUNet3D scratch | — | landmark | 3 | ✅ 完成：3.59 ± 1.38 mm / SDR@5 0.913（5.7M） |
 | B2 | SegResNet3D scratch | — | landmark | 3 | 经典残差 CNN 基线（4.7M） |
 | B3 | UNETR3D scratch | — | landmark | 3 | 小型 Transformer 基线（10.9M） |
 | B4 | Merlin scratch | — | landmark | 3 | 架构对照（124.9M） |
@@ -359,12 +362,13 @@ norm: 固定 [−1000, 1000] → [0, 1]
 | E3-H-SS SimSiam 消融 | 2–3 h | 只跑 Hilbert 分支 + SimSiam |
 | E3-M / E3-M-SS | 0 h | 归档 E3b / E3c，不重跑 |
 | 下游 3 折（每臂） | 4–5 h | 与旧 E3 的 4.23 h 同量级 |
-| B1/B2 各 3 折 | 4–6 h / 臂 | 小 CNN，预计比 E0 快 |
+| B1 3 折 | ✅ 实测 **9.8 h** | 5.169 / 2.608 / 2.983 mm |
+| B2 3 折 | 4–6 h（估） | 小 CNN |
 | B3 3 折 | 6–8 h / 臂 | 小 Transformer，偏慢 |
 | B4 / B5 各 3 折 | 5–6 h / 臂 | 与 E2/E3 同量级 |
 | root + calc 3 折 | 8–10 h | 旧 E4 实测 6.5 + 2.6 h |
 | 合计（E3 + E3-SS + E3-H/H-SS + 分割） | **~35–40 h** | 不含 E5–E7 和 B1–B5 |
-| 基线 B1–B5（各 3 折） | **~25–30 h** | 按预算选跑 |
+| 基线 B1–B5（各 3 折） | **~30–35 h** | B1 已用 9.8 h；其余按预算选跑 |
 
 ---
 
@@ -465,10 +469,27 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-04 | ENV | `mamba-merlin` 环境 | `mamba_ssm 1.0.1` + `causal-conv1d 1.5.3` + conv fallback；sm_120 fwd/bwd ok | 可训练 |
 | 2026-12-04 | matrix | E3 增加 Merlin / HilbertMamba + SimSiam | 2×3 分支 × 目标对照；E3-M-SS 归档 E3c | 待跑 |
 | 2026-12-04 | baseline smoke | B1–B5，1 iter | 5.7 / 4.7 / 10.9 / 124.9 / 126.8 M；train/val 通过 | 通过 |
-| 2026-12-04 | B1 fold 0 | BasicUNet3D scratch | `logs/20261204_175409`；ep0 loss 6.43，41.5 s/epoch | 运行中 |
+| 2026-12-04/05 | B1 | BasicUNet3D scratch，3 折 | 5.169 / 2.608 / 2.983 → **3.59 ± 1.38 mm**；SDR@5 0.913 ± 0.021；9.8 h | 完成；略低于 E0 3.23 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
+
+### 12.3 B1 明细（BasicUNet3D scratch，2026-12-05 完成）
+
+| 折 | run 目录 | 早停 / 最佳 epoch | MRE (mm) | SDR@2 | SDR@5 | SDR@10 |
+|---|---|---|---|---|---|---|
+| 0 | `logs/20261204_175409` | 269 / 219 | 5.169 | 0.502 | 0.892 | 0.956 |
+| 1 | `logs/20261204_210302` | 279 / 229 | 2.608 | 0.546 | 0.914 | 0.974 |
+| 2 | `logs/20261205_002449` | 264 / 214 | 2.983 | 0.536 | 0.934 | 0.972 |
+| **均值 ± std** | | | **3.59 ± 1.38** | **0.528 ± 0.023** | **0.913 ± 0.021** | **0.967 ± 0.010** |
+
+逐点 MRE 均值：L 2.50 / R 4.24 / N 3.26 / LCA 4.68 / RCA 3.25 mm；
+R/LCA 折间方差大（fold 0 的 R 7.52、LCA 7.33 拉高均值）。
+
+- 配方：`ARCH=basicunet bash run_train.sh --grid merlin --fold N`，300 epoch 上限、patience 50；
+  实际 269/279/264 epoch 早停，合计 **9.8 h**（3.15 / 3.36 / 3.26 h）。
+- 结论：小型 CNN 下界 **3.59 mm**，比 E0 SegResNetDS（3.23）略差；单纯换小 CNN 不带来增益，
+  E2/E3 的差异仍需同架构对照（B4/B5）解释。
 
 ---
 
