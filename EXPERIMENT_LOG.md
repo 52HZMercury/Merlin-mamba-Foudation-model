@@ -42,8 +42,11 @@ E3-H / E3-H-SS / E3 / E3-SS 待跑。
 - B1 BasicUNet3D：**3.59 ± 1.38 mm / SDR@5 0.913**
 - B2 SegResNet3D：**4.07 ± 3.00 mm / SDR@5 0.922**（fold 0 异常 7.53）
 - B3 UNETR3D：**9.03 ± 3.49 mm / SDR@5 0.813**（小 Transformer 未调参，明显更差）
+- B4 Merlin scratch（架构对照）：**3.40 ± 0.38 mm / SDR@5 0.894**
 
 B1 低于 E0（3.23），符合"小模型下界"预期；B2 均值被 fold 0 拉高；B3 需要调参后才适合当强基线。
+B4（Merlin 架构 + 随机权重）比 E2（Merlin release）差约 0.51 mm，但逐折并非全面落后（fold 1 反超），
+说明预训练权重主要带来均值改善。
 
 ---
 
@@ -240,7 +243,7 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 | B1 | BasicUNet3D（features 16/32/64/128/256/16） | 5.7 M | 小型 CNN 基线 | ✅ 完成：3.59 ± 1.38 mm / SDR@5 0.913 |
 | B2 | SegResNet3D（init_filters=16，blocks 1/2/2/4） | 4.7 M | 经典残差 CNN 基线 | ✅ 完成：4.07 ± 3.00 mm / SDR@5 0.922 |
 | B3 | UNETR3D（feature 16 / hidden 256 / heads 4） | 10.9 M | 小型 Transformer 基线 | ✅ 完成：9.03 ± 3.49 mm / SDR@5 0.813（未调参） |
-| B4 | Merlin scratch（I3ResNet 随机初始化） | 124.9 M | 架构对照：Merlin 权重 vs 架构 | 🔄 fold 0 运行中（`logs/20261207_114000`） |
+| B4 | Merlin scratch（I3ResNet 随机初始化） | 124.9 M | 架构对照：Merlin 权重 vs 架构 | ✅ 完成：3.40 ± 0.38 mm / SDR@5 0.894 |
 | B5 | Dual scratch（Merlin + Hilbert 随机初始化） | 126.8 M | 架构对照：双分支 vs 预训练 | 1-iter smoke 通过 |
 
 - B1–B3 是"小模型也能到这个水平吗"的下界；B4/B5 分离"架构"与"预训练权重"的贡献。
@@ -287,7 +290,7 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 | B1 | BasicUNet3D scratch | — | landmark | 3 | ✅ 完成：3.59 ± 1.38 mm / SDR@5 0.913（5.7M） |
 | B2 | SegResNet3D scratch | — | landmark | 3 | ✅ 完成：4.07 ± 3.00 mm / SDR@5 0.922（4.7M） |
 | B3 | UNETR3D scratch | — | landmark | 3 | ✅ 完成：9.03 ± 3.49 mm / SDR@5 0.813（10.9M，未调参） |
-| B4 | Merlin scratch | — | landmark | 3 | 🔄 fold 0 运行中（124.9M；`logs/20261207_114000`） |
+| B4 | Merlin scratch | — | landmark | 3 | ✅ 完成：3.40 ± 0.38 mm / SDR@5 0.894（124.9M） |
 | B5 | Dual scratch | — | landmark | 3 | 架构对照（126.8M） |
 | E3-M | Merlin + SimMIM | 2786 | landmark | 3 | 归档（旧 E3b，2.78 ± 0.32），作 SSL 对照 |
 | E3-M-SS | Merlin + SimSiam | 2786 | landmark | 3 | 归档（旧 E3c，2.67 ± 0.21），作 SSL 对照 |
@@ -369,10 +372,11 @@ norm: 固定 [−1000, 1000] → [0, 1]
 | B1 3 折 | ✅ 实测 **9.8 h** | 5.169 / 2.608 / 2.983 mm |
 | B2 3 折 | ✅ **14.4 h wall**（与 B3 并行） | 3.3 / 6.3 / 4.8 h；共享 GPU 后约 88–93 s/epoch |
 | B3 3 折 | ✅ **12.9 h wall**（与 B2 并行） | 6.3 / 2.5 / 4.0 h；fold 1 早停于 99 epoch |
-| B4 / B5 各 3 折 | 5–6 h / 臂 | 与 E2/E3 同量级（未跑） |
+| B4 3 折 | ✅ 实测 **6.1 h** | 3.616 / 2.965 / 3.625；约 37 s/epoch |
+| B5 3 折 | 5–6 h（未跑） | 双分支 scratch |
 | root + calc 3 折 | 8–10 h | 旧 E4 实测 6.5 + 2.6 h |
 | 合计（E3 + E3-SS + E3-H/H-SS + 分割） | **~35–40 h** | 不含 E5–E7 和 B1–B5 |
-| 基线 B1–B3 实际 | **B1 9.8 h + B2/B3 并行 14.5 h ≈ 24 h** | B4/B5 未跑 |
+| 基线 B1–B4 实际 | **B1 9.8 + B2/B3 并行 14.5 + B4 6.1 ≈ 30 h** | B5 未跑 |
 
 ---
 
@@ -480,7 +484,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-04/05 | B1 | BasicUNet3D scratch，3 折 | 5.169 / 2.608 / 2.983 → **3.59 ± 1.38 mm**；SDR@5 0.913 ± 0.021；9.8 h | 完成；略低于 E0 3.23 |
 | 2026-12-06/07 | B2 | SegResNet3D scratch，3 折 | 7.525 / 2.373 / 2.303 → **4.07 ± 3.00 mm**；SDR@5 0.922；14.4 h wall | 完成；fold 0 异常 |
 | 2026-12-06/07 | B3 | UNETR3D scratch，3 折（与 B2 并行） | 7.564 / 13.014 / 6.518 → **9.03 ± 3.49 mm**；SDR@5 0.813；12.9 h wall | 完成；未调参，明显差 |
-| 2026-12-07 | B4 fold 0 | Merlin scratch（124.9M），3 折 | `logs/20261207_114000`；fold 0 运行中 | 进行中 |
+| 2026-12-07 | B4 | Merlin scratch（124.9M），3 折 | 3.616 / 2.965 / 3.625 → **3.40 ± 0.38 mm**；SDR@5 0.894；6.1 h | 完成；比 E2 差约 0.51 mm |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
@@ -532,6 +536,22 @@ N/RCA 是主要失败点，fold 1 最佳仅 ep49、早停于 99。
 - 与 B2 并行，共享 GPU；合计 **12.9 h wall**（6.3 / 2.5 / 4.0 h）。
 - 结论：当前 recipe 下 UNETR3D 欠拟合/不稳定，**9.03 mm 只作未调参下界**，不宜直接与 E3 主结论对比；
   若要把 Transformer 当强基线，需要单独调 lr/warmup/patch/深监督后重跑。
+
+### 12.6 B4 明细（Merlin scratch，架构对照，2026-12-07 完成）
+
+| 折 | run 目录 | 早停 / 最佳 epoch | MRE (mm) | SDR@2 | SDR@5 | SDR@10 |
+|---|---|---|---|---|---|---|
+| 0 | `logs/20261207_114000` | 99 / 49 | 3.616 | 0.346 | 0.848 | 0.959 |
+| 1 | `logs/20261207_124306` | 284 / 234 | 2.965 | 0.467 | 0.911 | 0.974 |
+| 2 | `logs/20261207_154819` | 174 / 124 | 3.625 | 0.498 | 0.924 | 0.962 |
+| **均值 ± std** | | | **3.40 ± 0.38** | **0.437 ± 0.080** | **0.894 ± 0.041** | **0.965 ± 0.008** |
+
+逐点 MRE 均值：L 2.66 ± 0.03 / R 2.97 ± 0.33 / N 2.47 ± 0.31 / LCA 3.49 ± 1.11 / RCA 5.28 ± 1.27 mm。
+
+- 合计 **6.1 h**（1.05 / 3.09 / 1.94 h）；约 37 s/epoch。fold 0 最佳仅 ep49、早停于 99，说明 scratch 优化早峰。
+- 与 E2（Merlin release，2.89 ± 0.38 / SDR@5 0.924）对比：B4 均值差 **+0.51 mm**、SDR@5 −0.030；
+  但 fold 1 反超（2.965 vs 3.274），fold 0/2 E2 更好。**预训练权重主要带来均值改善，不是每折稳定占优。**
+- B4 3.40 mm 与 B1 3.59 / E0 3.23 同量级：Merlin 架构本身不弱，但 release 权重仍有约 0.5 mm 的均值收益。
 
 ---
 
