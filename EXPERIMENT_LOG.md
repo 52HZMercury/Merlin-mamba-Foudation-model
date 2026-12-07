@@ -38,8 +38,12 @@
 E3-M 用归档 E3b（长 SimMIM 100 ep），E3-M-SS 用归档 E3c（SimSiam 100 ep）；
 E3-H / E3-H-SS / E3 / E3-SS 待跑。
 
-**新基线 B1（2026-12-05 完成）**：BasicUNet3D scratch，3 折 **3.59 ± 1.38 mm / SDR@5 0.913**；
-低于 E0（3.23），符合"小模型下界"预期。
+**新基线 B1/B2/B3（2026-12-05/07 完成，scratch、同一 landmark recipe、未调参）**：
+- B1 BasicUNet3D：**3.59 ± 1.38 mm / SDR@5 0.913**
+- B2 SegResNet3D：**4.07 ± 3.00 mm / SDR@5 0.922**（fold 0 异常 7.53）
+- B3 UNETR3D：**9.03 ± 3.49 mm / SDR@5 0.813**（小 Transformer 未调参，明显更差）
+
+B1 低于 E0（3.23），符合"小模型下界"预期；B2 均值被 fold 0 拉高；B3 需要调参后才适合当强基线。
 
 ---
 
@@ -234,8 +238,8 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 | ID | 模型 | 参数量 | 用途 | 状态 |
 |---|---|---|---|---|
 | B1 | BasicUNet3D（features 16/32/64/128/256/16） | 5.7 M | 小型 CNN 基线 | ✅ 完成：3.59 ± 1.38 mm / SDR@5 0.913 |
-| B2 | SegResNet3D（init_filters=16，blocks 1/2/2/4） | 4.7 M | 经典残差 CNN 基线 | 🔄 fold 0 运行中（`logs/20261206_144805`） |
-| B3 | UNETR3D（feature 16 / hidden 256 / heads 4） | 10.9 M | 小型 Transformer 基线 | 🔄 fold 0 运行中（`logs/20261206_163113`） |
+| B2 | SegResNet3D（init_filters=16，blocks 1/2/2/4） | 4.7 M | 经典残差 CNN 基线 | ✅ 完成：4.07 ± 3.00 mm / SDR@5 0.922 |
+| B3 | UNETR3D（feature 16 / hidden 256 / heads 4） | 10.9 M | 小型 Transformer 基线 | ✅ 完成：9.03 ± 3.49 mm / SDR@5 0.813（未调参） |
 | B4 | Merlin scratch（I3ResNet 随机初始化） | 124.9 M | 架构对照：Merlin 权重 vs 架构 | 1-iter smoke 通过 |
 | B5 | Dual scratch（Merlin + Hilbert 随机初始化） | 126.8 M | 架构对照：双分支 vs 预训练 | 1-iter smoke 通过 |
 
@@ -281,8 +285,8 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 | E0 | SegResNetDS scratch | — | landmark | 3 | 归档，作分母（`logs/20261123_151329` 等） |
 | E2 | Merlin release | — | landmark | 3 | 归档，作单分支对照（`logs/20261120_235633` 等） |
 | B1 | BasicUNet3D scratch | — | landmark | 3 | ✅ 完成：3.59 ± 1.38 mm / SDR@5 0.913（5.7M） |
-| B2 | SegResNet3D scratch | — | landmark | 3 | 🔄 fold 0 运行中（4.7M；`logs/20261206_144805`） |
-| B3 | UNETR3D scratch | — | landmark | 3 | 🔄 fold 0 运行中（10.9M；`logs/20261206_163113`） |
+| B2 | SegResNet3D scratch | — | landmark | 3 | ✅ 完成：4.07 ± 3.00 mm / SDR@5 0.922（4.7M） |
+| B3 | UNETR3D scratch | — | landmark | 3 | ✅ 完成：9.03 ± 3.49 mm / SDR@5 0.813（10.9M，未调参） |
 | B4 | Merlin scratch | — | landmark | 3 | 架构对照（124.9M） |
 | B5 | Dual scratch | — | landmark | 3 | 架构对照（126.8M） |
 | E3-M | Merlin + SimMIM | 2786 | landmark | 3 | 归档（旧 E3b，2.78 ± 0.32），作 SSL 对照 |
@@ -363,12 +367,12 @@ norm: 固定 [−1000, 1000] → [0, 1]
 | E3-M / E3-M-SS | 0 h | 归档 E3b / E3c，不重跑 |
 | 下游 3 折（每臂） | 4–5 h | 与旧 E3 的 4.23 h 同量级 |
 | B1 3 折 | ✅ 实测 **9.8 h** | 5.169 / 2.608 / 2.983 mm |
-| B2 3 折 | 4–6 h（估） | 小 CNN |
-| B3 3 折 | 6–8 h / 臂 | 小 Transformer，偏慢 |
-| B4 / B5 各 3 折 | 5–6 h / 臂 | 与 E2/E3 同量级 |
+| B2 3 折 | ✅ **14.4 h wall**（与 B3 并行） | 3.3 / 6.3 / 4.8 h；共享 GPU 后约 88–93 s/epoch |
+| B3 3 折 | ✅ **12.9 h wall**（与 B2 并行） | 6.3 / 2.5 / 4.0 h；fold 1 早停于 99 epoch |
+| B4 / B5 各 3 折 | 5–6 h / 臂 | 与 E2/E3 同量级（未跑） |
 | root + calc 3 折 | 8–10 h | 旧 E4 实测 6.5 + 2.6 h |
 | 合计（E3 + E3-SS + E3-H/H-SS + 分割） | **~35–40 h** | 不含 E5–E7 和 B1–B5 |
-| 基线 B1–B5（各 3 折） | **~30–35 h** | B1 已用 9.8 h；其余按预算选跑 |
+| 基线 B1–B3 实际 | **B1 9.8 h + B2/B3 并行 14.5 h ≈ 24 h** | B4/B5 未跑 |
 
 ---
 
@@ -440,6 +444,8 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 5. 服务器新目录 `~/program/Merlin-mamba-Foudation-model` 只放代码；数据继续读旧目录 `WORK`，确认可接受。
 6. E3-H / E3-H-SS 需要 `--arch hilbert`（Hilbert-only + 解码器），当前只有 `merlin` / `dual`；先补代码再跑。
 7. 基线跑几折？默认 B1–B5 各 3 折；预算紧时 B1/B2 先 1 折筛选，B3/B4/B5 保留 3 折。
+8. B2/B3 是否调参重跑？B2 方差大（fold 0 7.53），B3 未调参 9.03；默认保留为"未调参下界"，
+   不占主线时间；需要强 Transformer 基线时再单独调 lr/warmup/patch/深监督。
 
 ---
 
@@ -472,8 +478,8 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-04 | matrix | E3 增加 Merlin / HilbertMamba + SimSiam | 2×3 分支 × 目标对照；E3-M-SS 归档 E3c | 待跑 |
 | 2026-12-04 | baseline smoke | B1–B5，1 iter | 5.7 / 4.7 / 10.9 / 124.9 / 126.8 M；train/val 通过 | 通过 |
 | 2026-12-04/05 | B1 | BasicUNet3D scratch，3 折 | 5.169 / 2.608 / 2.983 → **3.59 ± 1.38 mm**；SDR@5 0.913 ± 0.021；9.8 h | 完成；略低于 E0 3.23 |
-| 2026-12-06 | B2 fold 0 | SegResNet3D scratch（4.7M），3 折 | `logs/20261206_144805`；fold 0 运行中 | 进行中 |
-| 2026-12-06 | B3 fold 0 | UNETR3D scratch（10.9M），3 折；与 B2 并行 | `logs/20261206_163113`；fold 0 运行中 | 进行中 |
+| 2026-12-06/07 | B2 | SegResNet3D scratch，3 折 | 7.525 / 2.373 / 2.303 → **4.07 ± 3.00 mm**；SDR@5 0.922；14.4 h wall | 完成；fold 0 异常 |
+| 2026-12-06/07 | B3 | UNETR3D scratch，3 折（与 B2 并行） | 7.564 / 13.014 / 6.518 → **9.03 ± 3.49 mm**；SDR@5 0.813；12.9 h wall | 完成；未调参，明显差 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
@@ -494,6 +500,37 @@ R/LCA 折间方差大（fold 0 的 R 7.52、LCA 7.33 拉高均值）。
   实际 269/279/264 epoch 早停，合计 **9.8 h**（3.15 / 3.36 / 3.26 h）。
 - 结论：小型 CNN 下界 **3.59 mm**，比 E0 SegResNetDS（3.23）略差；单纯换小 CNN 不带来增益，
   E2/E3 的差异仍需同架构对照（B4/B5）解释。
+
+### 12.4 B2 明细（SegResNet3D scratch，2026-12-07 完成）
+
+| 折 | run 目录 | 早停 / 最佳 epoch | MRE (mm) | SDR@2 | SDR@5 | SDR@10 |
+|---|---|---|---|---|---|---|
+| 0 | `logs/20261206_144805` | 209 / 159 | 7.525 | 0.537 | 0.905 | 0.956 |
+| 1 | `logs/20261206_180436` | 249 / 199 | 2.373 | 0.560 | 0.914 | 0.980 |
+| 2 | `logs/20261207_002341` | 184 / 134 | 2.303 | 0.519 | 0.948 | 0.990 |
+| **均值 ± std** | | | **4.07 ± 3.00** | **0.538 ± 0.020** | **0.922 ± 0.023** | **0.975 ± 0.018** |
+
+逐点 MRE 均值：L 2.97 / R 4.90 / N 4.69 / LCA 2.77 / RCA 5.17 mm。
+fold 0 的 R 9.40、N 9.79、RCA 10.65 是异常；fold 1/2 的 2.37/2.30 实际优于 B1。
+
+- 与 B3 并行，共享 GPU；合计 **14.4 h wall**（3.3 / 6.3 / 4.8 h），epoch ~88–93 s。
+- 结论：plain SegResNet 方差很大（2.3–7.5 mm），不能当稳定强基线；若要复用，建议加深监督/调 lr 后重跑。
+
+### 12.5 B3 明细（UNETR3D scratch，2026-12-07 完成）
+
+| 折 | run 目录 | 早停 / 最佳 epoch | MRE (mm) | SDR@2 | SDR@5 | SDR@10 |
+|---|---|---|---|---|---|---|
+| 0 | `logs/20261206_163113` | 259 / 209 | 7.564 | 0.483 | 0.829 | 0.895 |
+| 1 | `logs/20261206_224937` | 99 / 49 | 13.014 | 0.427 | 0.758 | 0.831 |
+| 2 | `logs/20261207_012006` | 164 / 114 | 6.518 | 0.522 | 0.851 | 0.896 |
+| **均值 ± std** | | | **9.03 ± 3.49** | **0.477 ± 0.048** | **0.813 ± 0.048** | **0.874 ± 0.037** |
+
+逐点 MRE 均值：L 5.23 / R 7.20 / N 13.59 / LCA 3.90 / RCA 15.67 mm；
+N/RCA 是主要失败点，fold 1 最佳仅 ep49、早停于 99。
+
+- 与 B2 并行，共享 GPU；合计 **12.9 h wall**（6.3 / 2.5 / 4.0 h）。
+- 结论：当前 recipe 下 UNETR3D 欠拟合/不稳定，**9.03 mm 只作未调参下界**，不宜直接与 E3 主结论对比；
+  若要把 Transformer 当强基线，需要单独调 lr/warmup/patch/深监督后重跑。
 
 ---
 
