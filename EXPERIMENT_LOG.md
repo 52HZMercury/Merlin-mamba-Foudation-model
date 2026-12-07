@@ -244,7 +244,7 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 | B2 | SegResNet3D（init_filters=16，blocks 1/2/2/4） | 4.7 M | 经典残差 CNN 基线 | ✅ 完成：4.07 ± 3.00 mm / SDR@5 0.922 |
 | B3 | UNETR3D（feature 16 / hidden 256 / heads 4） | 10.9 M | 小型 Transformer 基线 | ✅ 完成：9.03 ± 3.49 mm / SDR@5 0.813（未调参） |
 | B4 | Merlin scratch（I3ResNet 随机初始化） | 124.9 M | 架构对照：Merlin 权重 vs 架构 | ✅ 完成：3.40 ± 0.38 mm / SDR@5 0.894 |
-| B5 | Dual scratch（Merlin + Hilbert 随机初始化） | 126.8 M | 架构对照：双分支 vs 预训练 | 🔄 fold 0 运行中（`logs/20261207_205625`） |
+| B5 | Dual scratch（Merlin + Hilbert 随机初始化） | 126.8 M | 架构对照：双分支 vs 预训练 | 🔄 fold 0 完成 2.718；fold 1 运行中 |
 
 - B1–B3 是"小模型也能到这个水平吗"的下界；B4/B5 分离"架构"与"预训练权重"的贡献。
 - 全部用 landmark 的同一折、同一 recipe、同一 420 例；不参与 E3 的 2×3 主判定。
@@ -291,7 +291,7 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 | B2 | SegResNet3D scratch | — | landmark | 3 | ✅ 完成：4.07 ± 3.00 mm / SDR@5 0.922（4.7M） |
 | B3 | UNETR3D scratch | — | landmark | 3 | ✅ 完成：9.03 ± 3.49 mm / SDR@5 0.813（10.9M，未调参） |
 | B4 | Merlin scratch | — | landmark | 3 | ✅ 完成：3.40 ± 0.38 mm / SDR@5 0.894（124.9M） |
-| B5 | Dual scratch | — | landmark | 3 | 🔄 fold 0 运行中（126.8M；`logs/20261207_205625`） |
+| B5 | Dual scratch | — | landmark | 3 | 🔄 fold 0 完成 2.718；fold 1 运行中（126.8M） |
 | E3-M | Merlin + SimMIM | 2786 | landmark | 3 | 归档（旧 E3b，2.78 ± 0.32），作 SSL 对照 |
 | E3-M-SS | Merlin + SimSiam | 2786 | landmark | 3 | 归档（旧 E3c，2.67 ± 0.21），作 SSL 对照 |
 | E3-H | HilbertMamba + SimMIM | 2786 | landmark | 3 | 待跑（需补 `--arch hilbert`） |
@@ -485,7 +485,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-06/07 | B2 | SegResNet3D scratch，3 折 | 7.525 / 2.373 / 2.303 → **4.07 ± 3.00 mm**；SDR@5 0.922；14.4 h wall | 完成；fold 0 异常 |
 | 2026-12-06/07 | B3 | UNETR3D scratch，3 折（与 B2 并行） | 7.564 / 13.014 / 6.518 → **9.03 ± 3.49 mm**；SDR@5 0.813；12.9 h wall | 完成；未调参，明显差 |
 | 2026-12-07 | B4 | Merlin scratch（124.9M），3 折 | 3.616 / 2.965 / 3.625 → **3.40 ± 0.38 mm**；SDR@5 0.894；6.1 h | 完成；比 E2 差约 0.51 mm |
-| 2026-12-07 | B5 fold 0 | Dual scratch（Merlin + Hilbert，126.8M），3 折 | `logs/20261207_205625`；fold 0 运行中 | 进行中 |
+| 2026-12-07/08 | B5 进度 | Dual scratch（Merlin + Hilbert，126.8M），3 折 | fold 0：2.718 mm / SDR@5 0.905（ep144，`20261207_205625`）；fold 1 运行中（`20261207_231224`，best 3.039 @ ep124）；fold 2 待跑 | 未完成 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
