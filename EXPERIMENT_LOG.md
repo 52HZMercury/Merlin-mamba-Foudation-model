@@ -491,7 +491,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-07 | B4 | Merlin scratch（124.9M），3 折 | 3.616 / 2.965 / 3.625 → **3.40 ± 0.38 mm**；SDR@5 0.894；6.1 h | 完成；比 E2 差约 0.51 mm |
 | 2026-12-07/08 | B5 | Dual scratch（Merlin + Hilbert，126.8M），3 折 | 2.718 / 3.039 / 3.909 → **3.22 ± 0.62 mm**；SDR@5 0.888；5.4 h | 完成；与 B4 持平略低、方差大 |
 | 2026-12-08 | E3 SimMIM | Dual，SimMIM（mask 0.75），100 ep × 100 iter | `logs/20261208_132657`；ep0 loss 0.1479，1.16 s/iter，ETA ~3.2 h | 运行中 |
-| 2026-12-08 | E3-H prep | `--arch hilbert`：landmark / SimMIM / SimSiam 各 1 iter | 2.5M（decoder 0.6 + hilbert 1.9）；loss 0.2520 / −0.0175；`encoder_hilbert.pth` | 通过 |
+| 2026-12-08 | E3-H prep | `--arch hilbert`：landmark / SimMIM / SimSiam 各 1 iter | 2.5M（decoder 0.6 + hilbert 1.9）；loss 0.2520 / −0.0175；`encoder_hilbert.pth` 256 张量、回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
