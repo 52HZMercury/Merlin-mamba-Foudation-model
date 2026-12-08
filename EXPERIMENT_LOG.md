@@ -48,7 +48,11 @@ E3-H / E3-H-SS / E3 / E3-SS 待跑。
 B1 低于 E0（3.23），符合"小模型下界"预期；B2 均值被 fold 0 拉高；B3 需要调参后才适合当强基线。
 B4（Merlin 架构 + 随机权重）比 E2（Merlin release）差约 0.51 mm，但逐折并非全面落后（fold 1 反超），
 说明预训练权重主要带来均值改善。B5 均值比 B4 低 0.18 mm，但方差更大、SDR@5 略低、fold 2 早峰；
-**双分支 scratch 没有稳定优势，E3 的增益要靠预训练来实现。**
+**双分支 scratch 没有稳定优势。**
+
+**E3 下游（2026-12-08 完成）**：dual + SimMIM，3 折 **3.02 ± 0.17 mm / SDR@5 0.913**；
+比 E2（2.89）、E3-M（2.78）、E3-M-SS（2.67）都差，**双分支 + SimMIM 目前没有带来增益**；
+待 E3-SS（SimSiam）与 E3-H / E3-H-SS 判断是目标还是分支的问题。
 
 ---
 
@@ -298,7 +302,7 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 | E3-M-SS | Merlin + SimSiam | 2786 | landmark | 3 | 归档（旧 E3c，2.67 ± 0.21），作 SSL 对照 |
 | E3-H | HilbertMamba + SimMIM | 2786 | landmark | 3 | 待跑（代码就绪：`--arch hilbert`，smoke 通过） |
 | E3-H-SS | HilbertMamba + SimSiam | 2786 | landmark | 3 | 待跑（代码就绪：`--arch hilbert --objective simsiam`） |
-| **E3** | **Merlin + HilbertMamba + SimMIM** | **2786** | landmark | 3 | ✅ SimMIM 完成；🔄 下游 3 折运行中（fold 0 `logs/20261208_174703`） |
+| **E3** | **Merlin + HilbertMamba + SimMIM** | **2786** | landmark | 3 | ✅ 完成：**3.02 ± 0.17 mm / SDR@5 0.913**（3.7 h） |
 | **E3-SS** | **Merlin + HilbertMamba + SimSiam** | **2786** | landmark | 3 | **SimSiam 对照，待跑** |
 | E4 | E3 encoder | — | root / calc 分割 | 3 × 2 | 待跑 |
 | E5–E7 | — | — | plane / points / LBBB | — | 不变，后续推进 |
@@ -366,6 +370,7 @@ norm: 固定 [−1000, 1000] → [0, 1]
 | 阶段 | 预估 | 说明 |
 |---|---|---|
 | E3 SimMIM 预训练 | ✅ 实测 **3.2 h**（1.15 s/iter） | 100 ep × 100 iter；loss 0.1479→0.0116；`encoder_dual.pth` 474 MB |
+| E3 下游 3 折 | ✅ 实测 **3.7 h** | 2.822 / 3.110 / 3.114 mm；`logs/20261208_174703` 等 |
 | E3-SS SimSiam 对照 | **~8 h**（实测 2.88 s/iter × 10,000 iter） | batch 4，双视图；首 iter 含数据加载 |
 | E3-H SimMIM 消融 | 2–3 h | 只跑 Hilbert 分支 |
 | E3-H-SS SimSiam 消融 | 2–3 h | 只跑 Hilbert 分支 + SimSiam |
@@ -417,7 +422,8 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 4. 全模型 batch 4 fwd+bwd 峰值 **40.2 GB**（96 GB 卡余量充足）。
 
 **下一步**：
-1. 🔄 E3 下游 3 折运行中：fold 0 `logs/20261208_174703`；完成后接 E3-SS / E3-H / E3-H-SS。
+1. ✅ E3 下游完成：**3.02 ± 0.17 mm / SDR@5 0.913**；fold 0/1/2 = `logs/20261208_174703` /
+   `20261208_193313` / `20261208_203302`。下一步 E3-SS / E3-H / E3-H-SS。
 2. E3-SS SimSiam 对照（`bash run_ssl.sh --objective simsiam`），预计 **~8 h**。
 3. E3-H / E3-H-SS（需补 `--arch hilbert`）；下游 3 折；E4 分割。
    E3-M / E3-M-SS 直接用归档 E3b / E3c，不重跑。
@@ -491,7 +497,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-07/08 | B5 | Dual scratch（Merlin + Hilbert，126.8M），3 折 | 2.718 / 3.039 / 3.909 → **3.22 ± 0.62 mm**；SDR@5 0.888；5.4 h | 完成；与 B4 持平略低、方差大 |
 | 2026-12-08 | E3 SimMIM | Dual，SimMIM（mask 0.75），100 ep × 100 iter | `logs/20261208_132657/encoder_dual.pth`；loss 0.1479→0.0116；1.15 s/iter；3.2 h | 完成 |
 | 2026-12-08 | E3-H prep | `--arch hilbert`：landmark / SimMIM / SimSiam 各 1 iter | 2.5M（decoder 0.6 + hilbert 1.9）；loss 0.2520 / −0.0175；`encoder_hilbert.pth` 256 张量、回载 ok | 通过 |
-| 2026-12-08 | E3 下游 | dual + E3 SimMIM 编码器，landmark 3 折 | fold 0 `logs/20261208_174703` 运行中 | 进行中 |
+| 2026-12-08 | E3 下游 | dual + E3 SimMIM 编码器，landmark 3 折 | 2.822 / 3.110 / 3.114 → **3.02 ± 0.17 mm**；SDR@5 0.913；3.7 h | 完成；低于 E2 / E3-M / E3-M-SS |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
@@ -575,6 +581,22 @@ N/RCA 是主要失败点，fold 1 最佳仅 ep49、早停于 99。
 - fold 2 最佳仅 ep24、早停于 74，波动明显；B5 std 0.62 明显大于 B4 的 0.38。
 - B4 vs B5：B5 均值低 0.18 mm，但 SDR@5 低 0.006、方差更大——**双分支 scratch 没有稳定优势**；
   E2（2.89 ± 0.38 / 0.924）仍优于两者。双分支的增益要靠 E3 预训练来检验。
+
+### 12.8 E3 下游明细（dual + SimMIM，2026-12-08 完成）
+
+| 折 | run 目录 | 早停 / 最佳 epoch | MRE (mm) | SDR@2 | SDR@5 | SDR@10 |
+|---|---|---|---|---|---|---|
+| 0 | `logs/20261208_174703` | 139 / 89 | 2.822 | 0.448 | 0.905 | 0.984 |
+| 1 | `logs/20261208_193313` | 74 / 24 | 3.110 | 0.424 | 0.911 | 0.980 |
+| 2 | `logs/20261208_203302` | 69 / 19 | 3.114 | 0.401 | 0.924 | 0.976 |
+| **均值 ± std** | | | **3.02 ± 0.17** | **0.424 ± 0.023** | **0.913 ± 0.010** | **0.980 ± 0.004** |
+
+逐点 MRE 均值：L 2.61 ± 0.41 / R 2.84 ± 0.18 / N 2.36 ± 0.10 / LCA 2.80 ± 0.31 / RCA 4.39 ± 0.28 mm。
+
+- 合计 **3.7 h**（1h46 / 1h00 / 0h55），约 42 s/epoch；fold 1/2 最佳仅 ep24/19，早峰明显。
+- E3 3.02 mm 低于 E2（2.89）、E3-M（2.78）、E3-M-SS（2.67）：**双分支 + SimMIM 没有带来增益**。
+- 对 B5 scratch（3.22）：预训练只降 0.20 mm；单分支 B4→E3-M 的预训练收益是 0.62 mm。
+  说明当前双分支 SimMIM 的迁移效率明显更差；需要 E3-SS 判断是"目标"还是"分支"的问题。
 
 ---
 

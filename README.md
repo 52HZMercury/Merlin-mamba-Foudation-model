@@ -8,7 +8,7 @@
 
 - ✅ 基线：E0 SegResNetDS、E2 Merlin release、E3-M（旧 E3b SimMIM）、E3-M-SS（旧 E3c SimSiam）、B1–B5
 - ✅ E3 SimMIM 预训练：`logs/20261208_132657/encoder_dual.pth`（3.2 h）
-- 🔄 E3 下游 3 折运行中（fold 0 `logs/20261208_174703`）
+- ✅ E3 下游 3 折：**3.02 ± 0.17 mm / SDR@5 0.913**（低于 E2 / E3-M / E3-M-SS）
 - ⏳ E3-SS（双分支 SimSiam）、E3-H / E3-H-SS（Hilbert-only）、E4 分割、E5–E7
 
 完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；
@@ -22,6 +22,7 @@
 | E2 | Merlin release | 2.89 ± 0.38 | 0.924 |
 | E3-M | Merlin + SimMIM（归档 E3b） | 2.78 ± 0.32 | 0.923 |
 | E3-M-SS | Merlin + SimSiam（归档 E3c） | 2.67 ± 0.21 | 0.926 |
+| E3 | Dual + SimMIM（新） | 3.02 ± 0.17 | 0.913 |
 | B1 | BasicUNet3D scratch | 3.59 ± 1.38 | 0.913 |
 | B2 | SegResNet3D scratch | 4.07 ± 3.00 | 0.922 |
 | B3 | UNETR3D scratch（未调参） | 9.03 ± 3.49 | 0.813 |
@@ -29,7 +30,7 @@
 | B5 | Dual scratch | 3.22 ± 0.62 | 0.888 |
 
 归档分割：root 整卷 Dice 0.948，calc 滑窗 Dice 0.687。
-E3 / E3-SS / E3-H / E3-H-SS 尚未出结果。
+E3-SS / E3-H / E3-H-SS 尚未出结果。
 
 ## 环境
 
