@@ -298,7 +298,7 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 | E3-M-SS | Merlin + SimSiam | 2786 | landmark | 3 | 归档（旧 E3c，2.67 ± 0.21），作 SSL 对照 |
 | E3-H | HilbertMamba + SimMIM | 2786 | landmark | 3 | 待跑（代码就绪：`--arch hilbert`，smoke 通过） |
 | E3-H-SS | HilbertMamba + SimSiam | 2786 | landmark | 3 | 待跑（代码就绪：`--arch hilbert --objective simsiam`） |
-| **E3** | **Merlin + HilbertMamba + SimMIM** | **2786** | landmark | 3 | 🔄 **SimMIM 运行中（`logs/20261208_132657`）** |
+| **E3** | **Merlin + HilbertMamba + SimMIM** | **2786** | landmark | 3 | ✅ **SimMIM 完成（`logs/20261208_132657`，`encoder_dual.pth`）；下游 3 折待跑** |
 | **E3-SS** | **Merlin + HilbertMamba + SimSiam** | **2786** | landmark | 3 | **SimSiam 对照，待跑** |
 | E4 | E3 encoder | — | root / calc 分割 | 3 × 2 | 待跑 |
 | E5–E7 | — | — | plane / points / LBBB | — | 不变，后续推进 |
@@ -365,7 +365,7 @@ norm: 固定 [−1000, 1000] → [0, 1]
 
 | 阶段 | 预估 | 说明 |
 |---|---|---|
-| E3 SimMIM 预训练 | 🔄 **运行中：实测 1.16 s/iter，ETA ~3.2 h** | batch 4，100 iter × 100 ep；日志 `logs/20261208_132657` |
+| E3 SimMIM 预训练 | ✅ 实测 **3.2 h**（1.15 s/iter） | 100 ep × 100 iter；loss 0.1479→0.0116；`encoder_dual.pth` 474 MB |
 | E3-SS SimSiam 对照 | **~8 h**（实测 2.88 s/iter × 10,000 iter） | batch 4，双视图；首 iter 含数据加载 |
 | E3-H SimMIM 消融 | 2–3 h | 只跑 Hilbert 分支 |
 | E3-H-SS SimSiam 消融 | 2–3 h | 只跑 Hilbert 分支 + SimSiam |
@@ -417,8 +417,8 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 4. 全模型 batch 4 fwd+bwd 峰值 **40.2 GB**（96 GB 卡余量充足）。
 
 **下一步**：
-1. 🔄 E3 SimMIM 100 epoch（`bash run_ssl.sh`）：`logs/20261208_132657`，实测 **1.16 s/iter**，
-   ETA **~3.2 h**。
+1. ✅ E3 SimMIM 完成：`logs/20261208_132657/encoder_dual.pth`（3.2 h，loss 0.0116）。
+   下一步：E3 下游 3 折；E3-SS / E3-H / E3-H-SS 对照。
 2. E3-SS SimSiam 对照（`bash run_ssl.sh --objective simsiam`），预计 **~8 h**。
 3. E3-H / E3-H-SS（需补 `--arch hilbert`）；下游 3 折；E4 分割。
    E3-M / E3-M-SS 直接用归档 E3b / E3c，不重跑。
@@ -490,7 +490,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-06/07 | B3 | UNETR3D scratch，3 折（与 B2 并行） | 7.564 / 13.014 / 6.518 → **9.03 ± 3.49 mm**；SDR@5 0.813；12.9 h wall | 完成；未调参，明显差 |
 | 2026-12-07 | B4 | Merlin scratch（124.9M），3 折 | 3.616 / 2.965 / 3.625 → **3.40 ± 0.38 mm**；SDR@5 0.894；6.1 h | 完成；比 E2 差约 0.51 mm |
 | 2026-12-07/08 | B5 | Dual scratch（Merlin + Hilbert，126.8M），3 折 | 2.718 / 3.039 / 3.909 → **3.22 ± 0.62 mm**；SDR@5 0.888；5.4 h | 完成；与 B4 持平略低、方差大 |
-| 2026-12-08 | E3 SimMIM | Dual，SimMIM（mask 0.75），100 ep × 100 iter | `logs/20261208_132657`；ep0 loss 0.1479，1.16 s/iter，ETA ~3.2 h | 运行中 |
+| 2026-12-08 | E3 SimMIM | Dual，SimMIM（mask 0.75），100 ep × 100 iter | `logs/20261208_132657/encoder_dual.pth`；loss 0.1479→0.0116；1.15 s/iter；3.2 h | 完成 |
 | 2026-12-08 | E3-H prep | `--arch hilbert`：landmark / SimMIM / SimSiam 各 1 iter | 2.5M（decoder 0.6 + hilbert 1.9）；loss 0.2520 / −0.0175；`encoder_hilbert.pth` 256 张量、回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
