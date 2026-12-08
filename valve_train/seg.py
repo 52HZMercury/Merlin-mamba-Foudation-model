@@ -187,9 +187,9 @@ def main():
     ap.add_argument("--eval-ckpt", default=None, help="--split external 时加载的 best.pth")
     ap.add_argument("--out", default=None)
     ap.add_argument("--arch", default="merlin",
-                    choices=["merlin", "segresnet", "dual", "basicunet",
-                             "segresnet_plain", "unetr", "merlin_scratch",
-                             "dual_scratch"])
+                    choices=["merlin", "segresnet", "dual", "hilbert",
+                             "basicunet", "segresnet_plain", "unetr",
+                             "merlin_scratch", "dual_scratch"])
     ap.add_argument("--adabn", action="store_true")
     ap.add_argument("--merlin-ckpt", default=None,
                     help="Merlin 编码器初始化（E3c: logs/20261125_184020/encoder.pth）")
@@ -297,6 +297,16 @@ def main():
               f"encoder {sum(p.numel() for p in enc)/1e6:.1f}M @ {args.enc_lr}, "
               f"hilbert {sum(p.numel() for p in new)/1e6:.1f}M @ {args.lr} "
               f"adabn={args.adabn}")
+    elif args.arch == "hilbert":
+        enc = [p for n, p in model.named_parameters()
+               if n.startswith("hilbert.") and p.requires_grad]
+        dec = [p for n, p in model.named_parameters()
+               if not n.startswith("hilbert.") and p.requires_grad]
+        opt = torch.optim.AdamW([{"params": dec, "lr": args.lr},
+                                 {"params": enc, "lr": args.enc_lr}],
+                                weight_decay=args.wd)
+        print(f"param groups: decoder {sum(p.numel() for p in dec)/1e6:.1f}M @ {args.lr}, "
+              f"hilbert {sum(p.numel() for p in enc)/1e6:.1f}M @ {args.enc_lr}")
     else:
         opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.wd)
 

@@ -11,11 +11,14 @@
     python -m valve_train.ssl --out /tmp/ssl_smoke --epochs 1 --max-iters 2
 
 输出：
-    dual  : logs/<TS>/encoder_dual.pth（键 merlin./hilbert./fuse.）
-    merlin: logs/<TS>/encoder.pth（键 encode_image.i3_resnet.）
+    dual   : logs/<TS>/encoder_dual.pth（键 merlin./hilbert./fuse.）
+    hilbert: logs/<TS>/encoder_hilbert.pth（键 hilbert.）
+    merlin : logs/<TS>/encoder.pth（键 encode_image.i3_resnet.）
 下游初始化：
     python -m valve_train.train --grid merlin --fold 0 --arch dual --adabn \
         --merlin-ckpt logs/<TS>/encoder_dual.pth
+    python -m valve_train.train --grid merlin --fold 0 --arch hilbert \
+        --merlin-ckpt logs/<TS>/encoder_hilbert.pth
 
 数据：cases.json 里 split ∈ {pretrain, pretrain_ssl} 的裁剪图（零标签），先跑
 convert-pretrain --include-unlabeled → localize --fast → crop --center totalseg。
@@ -139,11 +142,11 @@ def main():
     ap.add_argument("--demo", action="store_true", help="只跑掩码自检")
     ap.add_argument("--objective", default="mask", choices=["mask", "simsiam"],
                     help="mask=SimMIM 掩码重建（默认，主线）；simsiam=双视图余弦相似度（E3 对照）")
-    ap.add_argument("--arch", default="dual", choices=["dual", "merlin"],
-                    help="dual=Merlin+HilbertMamba 双分支（默认）；merlin=旧单分支")
+    ap.add_argument("--arch", default="dual", choices=["dual", "merlin", "hilbert"],
+                    help="dual=Merlin+HilbertMamba；merlin=旧单分支；hilbert=Hilbert-only")
     ap.add_argument("--grid", default="merlin", choices=list(GRIDS))
     ap.add_argument("--merlin-ckpt", default=None,
-                    help="初始化权重：dual ckpt 或旧 E3c；默认 release Merlin 权重")
+                    help="初始化权重：dual / hilbert ckpt 或旧 E3c；默认 release Merlin 权重")
     ap.add_argument("--epochs", type=int, default=0,
                     help="0 = 100（SimMIM 主线 / SimSiam 对照同预算）")
     ap.add_argument("--iters", type=int, default=100, help="每 epoch 的 iter 数")
@@ -181,30 +184,45 @@ def main():
     print(f"ssl pool={len(paths)} shape={shape} batch={args.batch} "
           f"objective={args.objective} arch={args.arch}")
 
-    feat_dim = 2048 + 128 if args.arch == "dual" else 2048   # Merlin 2048 + Hilbert stage3 128
+    feat_dim = {"dual": 2048 + 128, "hilbert": 128}.get(args.arch, 2048)
     if args.objective == "mask":
         # adabn=True：编码器 BN 用预训练池数据重估统计量（同 E2 的结论）
         if args.arch == "dual":
             model = MerlinUNet(1, ckpt=None, adabn=True, dual=True)
             if args.merlin_ckpt:
                 load_encoder_ckpt(model, args.merlin_ckpt)
+        elif args.arch == "hilbert":
+            from valve_train.hilbert_mamba import HilbertUNet, load_hilbert_ckpt
+            model = HilbertUNet(1)
+            if args.merlin_ckpt:
+                load_hilbert_ckpt(model, args.merlin_ckpt)
         else:
             model = MerlinUNet(1, ckpt=args.merlin_ckpt, adabn=True)
         model.to(device)
-        # 重建头不是热图头：重新初始化（MerlinUNet 的零权重 + bias −4 是给稀疏热图用的，
+        # 重建头不是热图头：重新初始化（零权重 + bias −4 是给稀疏热图用的，
         # 重建目标满图都是信号）
         torch.nn.init.kaiming_normal_(model.head.weight)
         torch.nn.init.zeros_(model.head.bias)
-        enc_params = [p for n, p in model.named_parameters()
-                      if n.startswith("encoder.") and p.requires_grad]
-        new_params = [p for n, p in model.named_parameters()
-                      if n.startswith("hilbert") and p.requires_grad]
-        head_params = [p for n, p in model.named_parameters()
-                       if not n.startswith("encoder.") and not n.startswith("hilbert")
-                       and p.requires_grad]
+        if args.arch == "hilbert":
+            enc_params = []
+            new_params = [p for n, p in model.named_parameters()
+                          if n.startswith("hilbert.") and p.requires_grad]
+            head_params = [p for n, p in model.named_parameters()
+                           if not n.startswith("hilbert.") and p.requires_grad]
+        else:
+            enc_params = [p for n, p in model.named_parameters()
+                          if n.startswith("encoder.") and p.requires_grad]
+            new_params = [p for n, p in model.named_parameters()
+                          if n.startswith("hilbert") and p.requires_grad]
+            head_params = [p for n, p in model.named_parameters()
+                           if not n.startswith("encoder.") and not n.startswith("hilbert")
+                           and p.requires_grad]
         clip_params = list(model.parameters())
 
         def save_sd():
+            if args.arch == "hilbert":
+                return {f"hilbert.{k}": v
+                        for k, v in model.hilbert.state_dict().items()}
             if args.arch != "dual":
                 return {f"encode_image.i3_resnet.{k}": v
                         for k, v in model.encoder.state_dict().items()}
@@ -240,6 +258,23 @@ def main():
                 for k, v in model.hilbert_proj.state_dict().items():
                     sd[f"fuse.{k}"] = v
                 return sd
+        elif args.arch == "hilbert":
+            from valve_train.hilbert_mamba import HilbertUNet, load_hilbert_ckpt
+            model = HilbertUNet(1)
+            if args.merlin_ckpt:
+                load_hilbert_ckpt(model, args.merlin_ckpt)
+            model.to(device)
+            model.train()
+            heads = SimSiamHeads(dim=feat_dim).to(device)
+            enc_params = []
+            new_params = [p for n, p in model.named_parameters()
+                          if n.startswith("hilbert.") and p.requires_grad]
+            head_params = list(heads.parameters())
+            clip_params = list(model.parameters()) + list(head_params)
+
+            def save_sd():
+                return {f"hilbert.{k}": v
+                        for k, v in model.hilbert.state_dict().items()}
         else:
             model = build_encoder(args.merlin_ckpt).to(device)
             model.train()                 # AdaBN：BN 用预训练池重估
@@ -253,8 +288,9 @@ def main():
                 return {f"encode_image.i3_resnet.{k}": v
                         for k, v in model.state_dict().items()}
 
-    groups = [{"params": head_params, "lr": args.lr},
-              {"params": enc_params, "lr": args.enc_lr}]
+    groups = [{"params": head_params, "lr": args.lr}]
+    if enc_params:
+        groups.append({"params": enc_params, "lr": args.enc_lr})
     if new_params:
         groups.append({"params": new_params, "lr": args.lr})
     opt = torch.optim.AdamW(groups, weight_decay=args.wd)
@@ -281,7 +317,8 @@ def main():
     if new:
         w.writeheader()
 
-    ck_name = "encoder_dual.pth" if args.arch == "dual" else "encoder.pth"
+    ck_name = {"dual": "encoder_dual.pth",
+               "hilbert": "encoder_hilbert.pth"}.get(args.arch, "encoder.pth")
     it_global = 0
     for ep in range(args.epochs):
         t0, acc, n = time.time(), 0.0, 0
@@ -304,6 +341,9 @@ def main():
                         f2m, f2h = model.forward_ssl(v2)
                         f1 = torch.cat([f1m, f1h], dim=-1)
                         f2 = torch.cat([f2m, f2h], dim=-1)
+                    elif args.arch == "hilbert":
+                        f1 = model.forward_ssl(v1)
+                        f2 = model.forward_ssl(v2)
                     else:
                         f1 = encode_feat(model, v1)
                         f2 = encode_feat(model, v2)

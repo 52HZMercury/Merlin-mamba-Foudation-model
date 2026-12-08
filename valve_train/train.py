@@ -45,6 +45,12 @@ def build_model(arch: str, out_channels: int, init_filters: int, blocks_down,
         if merlin_ckpt:
             load_encoder_ckpt(model, merlin_ckpt)
         return model
+    if arch == "hilbert":
+        from valve_train.hilbert_mamba import HilbertUNet, load_hilbert_ckpt
+        model = HilbertUNet(out_channels)
+        if merlin_ckpt:
+            load_hilbert_ckpt(model, merlin_ckpt)
+        return model
     if arch == "basicunet":
         from monai.networks.nets import BasicUNet
         return BasicUNet(spatial_dims=3, in_channels=1, out_channels=out_channels,
@@ -106,9 +112,9 @@ def main():
     ap.add_argument("--split", default=None, help="外部集名字，如 carry_external；给了就不折")
     ap.add_argument("--out", required=True)
     ap.add_argument("--arch", default="segresnet",
-                    choices=["segresnet", "merlin", "dual", "basicunet",
-                             "segresnet_plain", "unetr", "merlin_scratch",
-                             "dual_scratch"])
+                    choices=["segresnet", "merlin", "dual", "hilbert",
+                             "basicunet", "segresnet_plain", "unetr",
+                             "merlin_scratch", "dual_scratch"])
     ap.add_argument("--adabn", action="store_true",
                     help="merlin：编码器 BN 保持 train 模式，用 CTA 数据重估 running stats")
     ap.add_argument("--merlin-ckpt", default=None, help="默认 Merlin/merlin/models/checkpoints/ 下的 release 权重")
@@ -186,6 +192,16 @@ def main():
               f"encoder {sum(p.numel() for p in enc)/1e6:.1f}M @ {args.enc_lr}, "
               f"hilbert {sum(p.numel() for p in new)/1e6:.1f}M @ {args.lr} "
               f"adabn={args.adabn}")
+    elif args.arch == "hilbert":
+        enc = [p for n, p in model.named_parameters()
+               if n.startswith("hilbert.") and p.requires_grad]
+        dec = [p for n, p in model.named_parameters()
+               if not n.startswith("hilbert.") and p.requires_grad]
+        opt = torch.optim.AdamW([{"params": dec, "lr": args.lr},
+                                 {"params": enc, "lr": args.enc_lr}],
+                                weight_decay=args.wd)
+        print(f"param groups: decoder {sum(p.numel() for p in dec)/1e6:.1f}M @ {args.lr}, "
+              f"hilbert {sum(p.numel() for p in enc)/1e6:.1f}M @ {args.enc_lr}")
     else:
         opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.wd)
 

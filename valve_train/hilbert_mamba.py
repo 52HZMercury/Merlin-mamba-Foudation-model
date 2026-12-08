@@ -222,11 +222,81 @@ class HilbertBranch(nn.Module):
                                     dims=tuple(dims), hilbertMaps=maps)
         self.out_dim = dims[-1]
 
-    def forward(self, x):
+    def forward_all(self, x):
         if tuple(x.shape[2:]) != (self.size,) * 3:
             x = F.interpolate(x, size=(self.size,) * 3, mode="trilinear",
                               align_corners=False)
-        return self.encoder(x)[-1]
+        return self.encoder(x)
+
+    def forward(self, x):
+        return self.forward_all(x)[-1]
+
+
+class _ResBlock(nn.Module):
+    def __init__(self, ch):
+        super().__init__()
+        self.c1 = nn.Conv3d(ch, ch, 3, padding=1, bias=False)
+        self.n1 = nn.InstanceNorm3d(ch, affine=True)
+        self.c2 = nn.Conv3d(ch, ch, 3, padding=1, bias=False)
+        self.n2 = nn.InstanceNorm3d(ch, affine=True)
+        self.act = nn.SiLU(inplace=True)
+
+    def forward(self, x):
+        y = self.c1(self.act(self.n1(x)))
+        y = self.c2(self.act(self.n2(y)))
+        return y + x
+
+
+class HilbertUNet(nn.Module):
+    """HilbertMamba-only：Hilbert 编码器 + 轻量 UNet 解码器（E3-H 用）。
+
+    编码器 4 级输出 64³/32³/16³/8³（16/32/64/128 ch）；解码器从 8³ 收到 128³，
+    最后 trilinear 回输入尺寸（224×224×160 或 patch）。SimSiam 只用 `forward_ssl`。
+    """
+
+    def __init__(self, out_channels=5, dims=(16, 32, 64, 128)):
+        super().__init__()
+        self.hilbert = HilbertBranch(dims=dims)
+        self.up = nn.ModuleList([
+            nn.ConvTranspose3d(128, 64, 3, 2, padding=1, output_padding=1, bias=False),
+            nn.ConvTranspose3d(64, 32, 3, 2, padding=1, output_padding=1, bias=False),
+            nn.ConvTranspose3d(32, 16, 3, 2, padding=1, output_padding=1, bias=False),
+            nn.ConvTranspose3d(16, 16, 3, 2, padding=1, output_padding=1, bias=False),
+        ])
+        self.skip_proj = nn.ModuleList([
+            nn.Conv3d(64, 64, 1), nn.Conv3d(32, 32, 1), nn.Conv3d(16, 16, 1)])
+        self.blocks = nn.ModuleList([_ResBlock(64), _ResBlock(32),
+                                     _ResBlock(16), _ResBlock(16)])
+        self.head = nn.Conv3d(16, out_channels, 1)
+        nn.init.zeros_(self.head.weight)
+        nn.init.constant_(self.head.bias, -4.0)
+
+    def forward(self, x):
+        outs = self.hilbert.forward_all(x)      # 64³,32³,16³,8³
+        y = outs[3]
+        y = self.blocks[0](self.up[0](y) + self.skip_proj[0](outs[2]))
+        y = self.blocks[1](self.up[1](y) + self.skip_proj[1](outs[1]))
+        y = self.blocks[2](self.up[2](y) + self.skip_proj[2](outs[0]))
+        y = self.blocks[3](self.up[3](y))
+        out = self.head(y)
+        if tuple(out.shape[2:]) != tuple(x.shape[2:]):
+            out = F.interpolate(out, size=x.shape[2:], mode="trilinear",
+                                align_corners=False)
+        return out
+
+    def forward_ssl(self, x):
+        return self.hilbert.forward_all(x)[3].mean(dim=(2, 3, 4))
+
+
+def load_hilbert_ckpt(model, path) -> None:
+    """加载 `encoder_hilbert.pth`（hilbert.* 前缀）或原始 HilbertBranch 权重。"""
+    sd = torch.load(path, map_location="cpu")
+    p = "hilbert."
+    if any(k.startswith(p) for k in sd):
+        model.hilbert.load_state_dict(
+            {k[len(p):]: v for k, v in sd.items() if k.startswith(p)}, strict=True)
+    else:
+        model.hilbert.load_state_dict(sd, strict=True)
 
 
 def demo():

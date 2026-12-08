@@ -5,7 +5,7 @@
 #   钙化:     bash run_seg.sh --target calc --adabn --merlin-ckpt logs/<TS>/encoder_dual.pth \
 #               --patch 64,64,32 --w-bce 0.1 --sw --val-interval 20
 #   从零基线: ARCH=segresnet bash run_seg.sh --target root
-#   小基线:   ARCH=basicunet|segresnet_plain|merlin_scratch|dual_scratch
+#   小基线:   ARCH=basicunet|segresnet_plain|merlin_scratch|dual_scratch|hilbert
 #             （unetr 固定整卷，只用于 root 整卷，不用于 calc patch）
 #
 # 每次启动：

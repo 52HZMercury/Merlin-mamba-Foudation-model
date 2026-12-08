@@ -2,6 +2,8 @@
 # 用法: bash run_ssl.sh [其余 ssl.py 参数]
 #   默认 = E3（v1.0）：SimMIM，Merlin + HilbertMamba 双分支，100 epoch
 #   SimSiam 对照：bash run_ssl.sh --objective simsiam
+#   E3-H（Hilbert-only SimMIM）：ARCH=hilbert bash run_ssl.sh
+#   E3-H-SS（Hilbert-only SimSiam）：ARCH=hilbert bash run_ssl.sh --objective simsiam
 #   旧单分支：ARCH=merlin bash run_ssl.sh
 #
 # 每次启动：
