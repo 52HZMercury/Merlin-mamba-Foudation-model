@@ -9,7 +9,8 @@
 - ✅ 基线：E0 SegResNetDS、E2 Merlin release、E3-M（旧 E3b SimMIM）、E3-M-SS（旧 E3c SimSiam）、B1–B5
 - ✅ E3 SimMIM 预训练：`logs/20261208_132657/encoder_dual.pth`（3.2 h）
 - ✅ E3 下游 3 折：**3.02 ± 0.17 mm / SDR@5 0.913**（低于 E2 / E3-M / E3-M-SS）
-- ⏳ E3-SS（双分支 SimSiam）、E3-H / E3-H-SS（Hilbert-only）、E4 分割、E5–E7
+- 🔄 E3-SS（双分支 SimSiam）运行中：`logs/20261208_235341`
+- ⏳ E3-H / E3-H-SS（Hilbert-only）、E4 分割、E5–E7
 
 完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；
 旧 v0.22 日志归档在 [docs/EXPERIMENT_LOG_v0.22_archive.md](docs/EXPERIMENT_LOG_v0.22_archive.md)。
