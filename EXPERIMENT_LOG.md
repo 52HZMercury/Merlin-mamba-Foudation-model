@@ -303,7 +303,7 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 | E3-H | HilbertMamba + SimMIM | 2786 | landmark | 3 | 待跑（代码就绪：`--arch hilbert`，smoke 通过） |
 | E3-H-SS | HilbertMamba + SimSiam | 2786 | landmark | 3 | 待跑（代码就绪：`--arch hilbert --objective simsiam`） |
 | **E3** | **Merlin + HilbertMamba + SimMIM** | **2786** | landmark | 3 | ✅ 完成：**3.02 ± 0.17 mm / SDR@5 0.913**（3.7 h） |
-| **E3-SS** | **Merlin + HilbertMamba + SimSiam** | **2786** | landmark | 3 | ✅ **SimSiam 预训练完成（`logs/20261208_235341/encoder_dual.pth`）；下游 3 折待跑** |
+| **E3-SS** | **Merlin + HilbertMamba + SimSiam** | **2786** | landmark | 3 | ✅ 预训练完成；🔄 下游 3 折运行中（fold 0 `logs/20261209_134615`） |
 | E4 | E3 encoder | — | root / calc 分割 | 3 × 2 | 待跑 |
 | E5–E7 | — | — | plane / points / LBBB | — | 不变，后续推进 |
 
@@ -424,8 +424,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 **下一步**：
 1. ✅ E3 下游完成：**3.02 ± 0.17 mm / SDR@5 0.913**；fold 0/1/2 = `logs/20261208_174703` /
    `20261208_193313` / `20261208_203302`。下一步 E3-SS / E3-H / E3-H-SS。
-2. ✅ E3-SS 预训练完成：`logs/20261208_235341/encoder_dual.pth`（3.5 h，loss −0.9771）；
-   下一步下游 3 折。
+2. 🔄 E3-SS 下游 3 折运行中：fold 0 `logs/20261209_134615`；完成后补均值和明细。
 3. E3-H / E3-H-SS（需补 `--arch hilbert`）；下游 3 折；E4 分割。
    E3-M / E3-M-SS 直接用归档 E3b / E3c，不重跑。
 4. ~~B1–B5 基线~~ ✅ 全部完成（§12.3–§12.7）：B1 3.59、B2 4.07、B3 9.03、B4 3.40、B5 3.22。
@@ -500,6 +499,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-08 | E3-H prep | `--arch hilbert`：landmark / SimMIM / SimSiam 各 1 iter | 2.5M（decoder 0.6 + hilbert 1.9）；loss 0.2520 / −0.0175；`encoder_hilbert.pth` 256 张量、回载 ok | 通过 |
 | 2026-12-08 | E3 下游 | dual + E3 SimMIM 编码器，landmark 3 折 | 2.822 / 3.110 / 3.114 → **3.02 ± 0.17 mm**；SDR@5 0.913；3.7 h | 完成；低于 E2 / E3-M / E3-M-SS |
 | 2026-12-08/09 | E3-SS | Dual，SimSiam，100 ep × 100 iter | `logs/20261208_235341/encoder_dual.pth`；loss −0.1614→−0.9771；1.27 s/iter；3.5 h | 预训练完成 |
+| 2026-12-09 | E3-SS 下游 | dual + E3-SS 编码器，landmark 3 折 | fold 0 `logs/20261209_134615` 运行中 | 进行中 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
