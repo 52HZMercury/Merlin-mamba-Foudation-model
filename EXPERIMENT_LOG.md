@@ -55,8 +55,11 @@ B4（Merlin 架构 + 随机权重）比 E2（Merlin release）差约 0.51 mm，�
 
 **E3-SS 下游（2026-12-10 完成）**：dual + SimSiam，3 折 **2.67 ± 0.18 mm / SDR@5 0.914**；
 与 E3-M-SS（2.67 ± 0.21 / 0.926）基本持平，**未超过单分支，双分支 + SimSiam 也没有增益**。
-SimMIM 版本 3.02 更差 → **目标（SimSiam vs SimMIM）的影响远大于分支**；
-待 E3-H / E3-H-SS 判断 Hilbert-only 的水平。
+SimMIM 版本 3.02 更差 → **目标（SimSiam vs SimMIM）的影响远大于分支**。
+
+**E3-H 下游（2026-12-10 完成）**：Hilbert-only + SimMIM，3 折 **4.83 ± 0.19 mm / SDR@5 0.642**；
+远差于 Merlin/dual（2.67–3.02），**Hilbert 分支单独不足以支撑 landmark**；
+待 E3-H-SS 看 SimSiam 能否补回一部分。
 
 ---
 
@@ -304,7 +307,7 @@ output: encoder_dual.pth（SimSiam 不训练 fuse，fuse 仍为零初始化）
 | B5 | Dual scratch | — | landmark | 3 | ✅ 完成：3.22 ± 0.62 mm / SDR@5 0.888（126.8M） |
 | E3-M | Merlin + SimMIM | 2786 | landmark | 3 | 归档（旧 E3b，2.78 ± 0.32），作 SSL 对照 |
 | E3-M-SS | Merlin + SimSiam | 2786 | landmark | 3 | 归档（旧 E3c，2.67 ± 0.21），作 SSL 对照 |
-| E3-H | HilbertMamba + SimMIM | 2786 | landmark | 3 | ✅ SimMIM 预训练完成（0.8 h）；🔄 下游 3 折运行中（fold 0 `logs/20261210_144916`） |
+| E3-H | HilbertMamba + SimMIM | 2786 | landmark | 3 | ✅ 完成：**4.83 ± 0.19 mm / SDR@5 0.642**（Hilbert-only） |
 | E3-H-SS | HilbertMamba + SimSiam | 2786 | landmark | 3 | 待跑（代码就绪：`--arch hilbert --objective simsiam`） |
 | **E3** | **Merlin + HilbertMamba + SimMIM** | **2786** | landmark | 3 | ✅ 完成：**3.02 ± 0.17 mm / SDR@5 0.913**（3.7 h） |
 | **E3-SS** | **Merlin + HilbertMamba + SimSiam** | **2786** | landmark | 3 | ✅ 完成：**2.67 ± 0.18 mm / SDR@5 0.914**（7.9 h） |
@@ -378,7 +381,7 @@ norm: 固定 [−1000, 1000] → [0, 1]
 | E3-SS SimSiam 对照 | ✅ 实测 **3.5 h**（1.27 s/iter） | loss −0.1614→−0.9771；`encoder_dual.pth` 474 MB |
 | E3-SS 下游 3 折 | ✅ 实测 **7.9 h** | 2.807 / 2.746 / 2.464 mm；平均 2.67 |
 | E3-H SimMIM 消融 | ✅ 实测 **0.8 h**（0.28 s/iter） | loss 0.0120；`encoder_hilbert.pth` 7.2 MB |
-| E3-H 下游 3 折 | 🔄 运行中（fold 0 `logs/20261210_144916`） | Hilbert-only 2.5M |
+| E3-H 下游 3 折 | ✅ 实测 **1.7 h** | 4.773 / 5.044 / 4.672 mm；平均 4.83 |
 | E3-H-SS SimSiam 消融 | 2–3 h | 只跑 Hilbert 分支 + SimSiam |
 | E3-M / E3-M-SS | 0 h | 归档 E3b / E3c，不重跑 |
 | 下游 3 折（每臂） | 4–5 h | 与旧 E3 的 4.23 h 同量级 |
@@ -432,8 +435,9 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
    `20261208_193313` / `20261208_203302`。下一步 E3-SS / E3-H / E3-H-SS。
 2. ✅ E3-SS 下游完成：**2.67 ± 0.18 mm / SDR@5 0.914**；fold 0/1/2 =
    `logs/20261209_134615` / `20261209_161059` / `20261209_192047`。下一步 E3-H / E3-H-SS 或 E4。
-3. ✅ E3-H 预训练完成；🔄 下游 3 折运行中（fold 0 `logs/20261210_144916`）；
-   完成后 E3-H-SS / E4。E3-M / E3-M-SS 直接用归档 E3b / E3c，不重跑。
+3. ✅ E3-H 下游完成：**4.83 ± 0.19 mm / SDR@5 0.642**；fold 0/1/2 =
+   `logs/20261210_144916` / `20261210_153854` / `20261210_155638`。下一步 E3-H-SS / E4。
+   E3-M / E3-M-SS 直接用归档 E3b / E3c，不重跑。
 4. ~~B1–B5 基线~~ ✅ 全部完成（§12.3–§12.7）：B1 3.59、B2 4.07、B3 9.03、B4 3.40、B5 3.22。
 
 ---
@@ -508,7 +512,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-08/09 | E3-SS | Dual，SimSiam，100 ep × 100 iter | `logs/20261208_235341/encoder_dual.pth`；loss −0.1614→−0.9771；1.27 s/iter；3.5 h | 预训练完成 |
 | 2026-12-09/10 | E3-SS 下游 | dual + E3-SS 编码器，landmark 3 折 | 2.807 / 2.746 / 2.464 → **2.67 ± 0.18 mm**；SDR@5 0.914；7.9 h | 完成；与 E3-M-SS 持平 |
 | 2026-12-10 | E3-H 预训练 | Hilbert-only，SimMIM，100 ep × 100 iter | `logs/20261210_004053/encoder_hilbert.pth`；loss 0.0120；0.28 s/iter；0.8 h | 完成 |
-| 2026-12-10 | E3-H 下游 | Hilbert-only + E3-H 编码器，landmark 3 折 | fold 0 `logs/20261210_144916` 运行中 | 进行中 |
+| 2026-12-10 | E3-H 下游 | Hilbert-only + E3-H 编码器，landmark 3 折 | 4.773 / 5.044 / 4.672 → **4.83 ± 0.19 mm**；SDR@5 0.642；1.7 h | 完成；Hilbert-only 明显弱 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
@@ -626,6 +630,22 @@ N/RCA 是主要失败点，fold 1 最佳仅 ep49、早停于 99。
   **双分支 + SimSiam 没有带来增益**。
 - 对 B5 scratch（3.22）：预训练降 0.55 mm；单分支 B4→E3c 是 0.73 mm。双分支迁移仍略弱，但差距缩小。
 - 结论：SimSiam 是更合适的目标；双分支在 landmark 上没有证明价值；下一步看 E3-H / E3-H-SS。
+
+### 12.10 E3-H 下游明细（Hilbert-only + SimMIM，2026-12-10 完成）
+
+| 折 | run 目录 | 早停 / 最佳 epoch | MRE (mm) | SDR@2 | SDR@5 | SDR@10 |
+|---|---|---|---|---|---|---|
+| 0 | `logs/20261210_144916` | 244 / 194 | 4.773 | 0.140 | 0.629 | 0.943 |
+| 1 | `logs/20261210_153854` | 84 / 34 | 5.044 | 0.099 | 0.593 | 0.914 |
+| 2 | `logs/20261210_155638` | 149 / 99 | 4.672 | 0.159 | 0.706 | 0.913 |
+| **均值 ± std** | | | **4.83 ± 0.19** | **0.133 ± 0.031** | **0.642 ± 0.058** | **0.923 ± 0.017** |
+
+逐点 MRE 均值：L 3.83 ± 0.47 / R 4.90 ± 0.09 / N 3.91 ± 0.36 / LCA 5.16 ± 0.36 / RCA 6.25 ± 0.06 mm。
+
+- 合计 **1.7 h**（0.83 / 0.30 / 0.53 h），约 12 s/epoch；fold 1 最佳仅 ep34、早停 84。
+- Hilbert-only 4.83 mm 远差于 E3-M-SS / E3-SS（2.67）和 E3（3.02）；RCA 6.25 是主要短板。
+- 结论：**Hilbert 分支单独不足以支撑 landmark**，局部细节仍需 Merlin CNN；E3-H 只作分支下界。
+- 下一步 E3-H-SS（SimSiam）看目标能否补回一部分；然后 E4 分割。
 
 ---
 
