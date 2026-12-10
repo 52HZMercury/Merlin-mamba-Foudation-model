@@ -655,6 +655,9 @@ N/RCA 是主要失败点，fold 1 最佳仅 ep49、早停于 99。
 
 > 目标：在不改变数据、折划分和评估协议的前提下，把 E3 从当前"dual 2.67 / SimMIM 3.02"往上推。
 > 先做低风险的参数量恢复，再做多尺度融合与 Mamba 混合架构；本方案只列计划，代码/实验随后按优先级推进。
+>
+> **约束**：所有 Mamba 扫描必须沿 **Hilbert 序列**（核心创新点），不引入 Z-order/Morton 等替代曲线；
+> 本轮只优化 **E3 整体（dual）模型**，Hilbert-only、SimMIM 对照、扫描消融等最优架构确定后再做。
 
 ### 13.1 现状判断
 
@@ -693,23 +696,25 @@ CT_Seg 的 HilbertMamba 在配置里改成了 `feat_size=[16,32,64,128]`；本�
    - `encoder_dual.pth` / `encoder_hilbert.pth` 键格式不变。
 4. `ssl.py` / `train.py` / `seg.py` 增加 `--hilbert-dims 48,96,192,384`（默认当前 16/32/64/128，保持旧实验可复现）。
 5. `Hilbert3DMapper` 的 side 仍是 64/32/16/8，不变。
-6. 冒烟：landmark / SimMIM / SimSiam 各 1 iter，记录显存和时间；再跑下游。
+6. 冒烟：O1 的 **dual + SimSiam** 1 iter，记录显存/时间；再跑 100 ep 预训练和下游 3 折。
 
-**O1 实验臂**：
+**O1 实验臂（本轮只跑整体模型）**：
 
 | ID | 模型 | 预训练 | 下游 | 目的 |
 |---|---|---|---|---|
-| E3-O1-SS | dual，Hilbert 48/96/192/384 | SimSiam | 3 折 | 参数恢复主实验 |
-| E3-O1-MIM | 同上 | SimMIM | 3 折 | 目标对照（可选） |
-| E3-O1-HSS | Hilbert-only，48/96/192/384 | SimSiam | 3 折 | 容量 vs 融合的对照 |
+| **E3-O1-SS** | **dual，Hilbert 48/96/192/384** | **SimSiam** | 3 折 | **参数恢复主实验** |
 
 判定：O1 相对 E3-SS（2.67）的逐病例配对 Wilcoxon p<0.05，或均值 ≤2.55；否则参数不是瓶颈。
+
+**暂缓的消融（等最优架构确定后再做）**：E3-O1-MIM（SimMIM 目标对照）、
+E3-O1-HSS（Hilbert-only，容量 vs 融合对照），以及所有 Hilbert-only / 扫描消融。
+本轮只优化 **E3 整体（dual）模型**，不同时铺开消融实验。
 
 ### 13.3 Mamba 混合架构调研（截至 2026-12）
 
 | 方向 / 方法 | 核心 | 对本项目的启示 |
 |---|---|---|
-| **SegMamba**（MICCAI 2024） | TSMamba：GSC + 三向（前向/反向/层间）Mamba；FUE 过滤 skip 不确定性；3D 原生 128³ | 我们的 Hilbert 分支只保留了 GSC + Bi-Mamba；可补 FUE、三向扫描，并恢复 768 维 decoder |
+| **SegMamba**（MICCAI 2024） | TSMamba：GSC + 三向（前向/反向/层间）Mamba；FUE 过滤 skip 不确定性；3D 原生 128³ | 我们的 Hilbert 分支只保留了 GSC + Bi-Mamba；可补 FUE、**在 Hilbert 序列上做三向扫描**，并恢复 768 维 decoder；不替换 Hilbert 曲线 |
 | **U-Mamba**（2024） | CNN 编码器 + Mamba bottleneck 的 U 形混合 | 与 E3 dual 同构；说明 CNN 主干 + Mamba 全局块是稳妥组合 |
 | **Swin-UMamba**（MICCAI 2024） | ImageNet 预训练 Swin + Mamba，强调初始化 | 预训练/初始化是最大杠杆之一；Hilbert 分支目前从零开始 |
 | **Mamba-UNet**（2024） | 纯 Mamba U-Net | 3D 上通常弱于混合模型；与 E3-H 4.83 的现象一致 |
@@ -725,33 +730,37 @@ CT_Seg 的 HilbertMamba 在配置里改成了 `feat_size=[16,32,64,128]`；本�
 1. **混合 CNN-Mamba 优于纯 Mamba**：CNN 保局部纹理，Mamba 补长程；纯 Mamba 在细节任务上偏弱。
 2. **多尺度融合是当前最大结构缺口**：我们只在 bottleneck 融合，DM-SegNet / HMC-Transducer / GALR 都强调逐级融合。
 3. **初始化/预训练很关键**：Swin-UMamba 的 ImageNet 初始化带来稳定增益；Merlin 有权重，Hilbert 没有。
-4. **扫描方式仍可挖**：Hilbert 顺序、三向/多向扫描、Hilbert vs Z-order/Morton；成本低，适合做消融。
+4. **扫描方式仍可挖，但只限 Hilbert**：Hilbert 序列上的单向/三向/多向扫描、多尺度 Hilbert、序列位置编码；
+   **不引入 Z-order/Morton 等替代曲线**——Hilbert 扫描是核心创新点。
 5. **大模型层面**：Jamba/Samba 的 SSM:Attention ≈ 6:1、Mamba-2、MoE；直接照搬到 2786 例小数据不现实，但可借"少量 attention + Mamba"的混合块。
 
 ### 13.4 候选优化路线（按优先级）
 
+> 本轮只做 **E3 整体（dual）模型** 的优化；Hilbert-only、SimMIM 对照、扫描消融等
+> 等最优架构确定后再做。
+
 | 优先级 | ID | 改动 | 预期 | 成本 |
 |---|---|---|---|---|
-| P0 | **E3-O1** | Hilbert dims 16/32/64/128 → 48/96/192/384 | 排除"容量不足" | 低（改配置 + 解码器） |
+| P0 | **E3-O1** | Hilbert dims 16/32/64/128 → 48/96/192/384（dual + SimSiam） | 排除"容量不足" | 低（改配置 + 解码器） |
 | P1 | **E3-O2** | 多尺度融合：Hilbert 64/32/16/8 四级特征经 gated 1×1 / cross-attention 注入 Merlin 对应 skip | 最可能带来实质增益 | 中 |
-| P1 | **E3-O5** | 扫描消融：Hilbert vs Z-order/Morton；单向 vs 三向；token 分辨率 8³ vs 16³ | 低成本找扫描增益 | 低 |
-| P2 | **E3-O3** | 完整 SegMamba 风格分支：TSMamba 三向 + GSC + FUE + 768 维 decoder | 架构对齐官方 | 中高 |
+| P2 | **E3-O3** | 完整 SegMamba 风格分支：**Hilbert 三向扫描** + GSC + FUE + 768 维 decoder | 架构对齐官方 | 中高 |
 | P2 | **E3-O4** | Mamba-2 + 少量 attention（约 6:1）或 H-Mamba 混合块 | 面向更大预训练 | 高 |
+| P3 | **E3-O5** | **Hilbert 扫描改进（仅 Hilbert）**：单向/三向/多向 Hilbert、多尺度 Hilbert、序列位置编码；**不换其他曲线** | 挖 Hilbert 扫描增益 | 低 |
 | P3 | E3-O6 | 目标/初始化：Hilbert 分支更长 SSL、JEPA/MAE、或 2D 基础模型初始化 | 提升迁移 | 中 |
 
-**建议顺序**：O1（1 天）→ O2（2–3 天）→ O5（1 天，可与 O2 并行）→ 视结果决定 O3/O4。
+**建议顺序**：O1（1 天）→ O2（2–3 天）→ 视结果决定 O3/O4。
+O5/O6 与所有消融（E3-O1-MIM、E3-O1-HSS）**等最优架构确定后再做**。
 不要一次全上；每步只改一个因素，保持同折、同 recipe、同 420 例。
 
 ### 13.5 预算与成功标准
 
-- O1：Hilbert-only SimSiam 预训练约 2–3 h（当前 0.9 h × 容量），dual SimSiam 约 5–6 h；
-  下游 Hilbert-only 约 2–4 h、dual 约 8–10 h（3 折）。
+- O1（dual + SimSiam）：预训练约 **6–10 h**（容量 8.5×，待实测），下游 3 折约 8–10 h。
 - O2：融合层参数很小，训练时间接近 O1；下游 3 折约 8–10 h。
 - O3/O4：预计每个 10–20 h，先做 1 折筛选再补 3 折。
 - 成功标准（O1/O2，相对 E3-SS 2.67）：
   - 均值 ≤2.55 mm，或逐病例配对 Wilcoxon p<0.05；
-  - Hilbert-only 从 4.83 降到 ≤4.0（证明容量/融合有效）；
   - 分割 E4 不退化（root ≥0.948 / calc ≥0.687）。
+- Hilbert-only / SimMIM 对照暂不设成功标准，等最优架构后再补。
 
 ### 13.6 风险与待确认
 
@@ -759,16 +768,18 @@ CT_Seg 的 HilbertMamba 在配置里改成了 `feat_size=[16,32,64,128]`；本�
 |---|---|
 | 参数量恢复后仍不涨 | E3-H 4.83 指向局部细节/融合，不只容量；O1 失败就直接上 O2 |
 | Hilbert 15.7M + dual ~141M 显存/时间上升 | batch 4 先测峰值；OOM 则 batch 2 + 梯度累积 |
-| Mamba-2 / 三向扫描的 kernel 兼容性 | 先冒烟；不行保留 Bi-Mamba v3 + Hilbert，不阻塞 O1/O2 |
+| Mamba-2 / Hilbert 三向扫描的 kernel 兼容性 | 先冒烟；不行保留 Bi-Mamba v3 + Hilbert，不阻塞 O1/O2 |
 | 2786 例预训练上大分支过拟合 | 监控下游；必要时加 dropout/weight decay 或缩短 SSL |
 | 多尺度融合实现复杂 | 先做 gated 1×1（最简），再试 cross-attention |
+| 扫描创新点被稀释 | 所有扫描变体只沿 **Hilbert 序列**（前向/反向/多向/多尺度），不引入 Z-order/Morton |
 | 与旧实验不可比 | 旧 E3/E3-SS 数字保留；O1/O2 只与同折同 recipe 的新结果比 |
 
 **待确认**：
-1. O1 先跑 SimSiam 还是 SimMIM？建议 SimSiam（E3-SS 2.67 更好）。
+1. O1 **只跑 SimSiam**；SimMIM 对照（E3-O1-MIM）等最优架构确定后再做。
 2. O2 的融合用 gated 1×1 还是 cross-attention？默认 gated 1×1，cross-attention 作为 O2b。
-3. 是否接受 dual 参数从 126.8M 增到 ~141M？若显存/时间敏感，只恢复 Hilbert-only（O1-HSS）先验证。
+3. 是否接受 dual 参数从 126.8M 增到 ~141M？本轮只跑 dual；Hilbert-only（O1-HSS）延后。
 4. O3/O4 是否值得投入，取决于 O1/O2 的结果。
+5. 消融时机：E3-O1-MIM / E3-O1-HSS / Hilbert-only / 扫描消融等**最优架构确定后**再统一补。
 
 ### 参考
 
