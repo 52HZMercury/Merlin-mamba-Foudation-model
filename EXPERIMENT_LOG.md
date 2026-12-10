@@ -519,6 +519,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-10 | E3-H-SS | Hilbert-only，SimSiam，100 ep × 100 iter | `logs/20261210_175500/encoder_hilbert.pth`；loss −0.2037→−0.9822；0.32 s/iter；0.9 h | 预训练完成 |
 | 2026-12-10 | E3-H-SS 下游 | Hilbert-only + E3-H-SS 编码器，landmark 3 折 | 4.853 / 4.897 / 5.054 → **4.94 ± 0.11 mm**；SDR@5 0.647；1.4 h | 完成；与 E3-H 持平 |
 | 2026-12-10 | O1 impl | `--hilbert-dims 48,96,192,384`；dual SimSiam 1 iter | Hilbert 15.67M / HilbertUNet 21.13M / dual 140.71M；loss −0.0158（batch 4）；ckpt 回载 ok | 代码就绪 |
+| 2026-12-10 | O1 预训练 | dual，Hilbert 48/96/192/384，SimSiam，100 ep × 100 iter | `logs/20261210_210608`；运行中 | 进行中 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
@@ -722,7 +723,7 @@ CT_Seg 的 HilbertMamba 在配置里改成了 `feat_size=[16,32,64,128]`；本�
    - 冒烟：dual SimSiam batch 2 loss **−0.0214**（2.35 s/iter）；batch 4 loss **−0.0158**
      （3.45 s/iter 首 iter）；`encoder_dual.pth` 1192 张量回载 ok；
      landmark dual 2.4 s / hilbert 1.6 s，各 1 iter 通过。
-   - 全量 O1 预计 6–8 h（3.45 s/iter × 10k，首 iter），可上 batch 4；**尚未起跑**。
+   - 全量 O1 已起跑：`logs/20261210_210608`（2026-12-10 21:06），预计 6–8 h。
 
 **O1 实验臂（本轮只跑整体模型）**：
 

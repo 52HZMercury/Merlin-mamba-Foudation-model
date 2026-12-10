@@ -15,7 +15,7 @@
 - ✅ E3-H 下游 3 折：**4.83 ± 0.19 mm / SDR@5 0.642**（Hilbert-only 明显弱）
 - ✅ E3-H-SS SimSiam 预训练：`logs/20261210_175500/encoder_hilbert.pth`（0.9 h）
 - ✅ E3-H-SS 下游 3 折：**4.94 ± 0.11 mm / SDR@5 0.647**（与 E3-H 持平）
-- ✅ O1 代码就绪：Hilbert 48/96/192/384（dual 140.7M），smoke 通过；待跑
+- 🔄 O1 全量预训练运行中：`logs/20261210_210608`（Hilbert 48/96/192/384，SimSiam）
 - ⏳ E4 分割、E5–E7；模型优化方案见 EXPERIMENT_LOG §13
 
 完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；
