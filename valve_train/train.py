@@ -30,7 +30,7 @@ from valve_train.losses import LandmarkHeatmapLoss
 
 # ------------------------------------------------------------------ 模型
 def build_model(arch: str, out_channels: int, init_filters: int, blocks_down,
-                merlin_ckpt=None, adabn=False):
+                merlin_ckpt=None, adabn=False, hilbert_dims=(16, 32, 64, 128)):
     if arch == "segresnet":
         from monai.networks.nets import SegResNetDS
         return SegResNetDS(spatial_dims=3, in_channels=1, out_channels=out_channels,
@@ -41,13 +41,14 @@ def build_model(arch: str, out_channels: int, init_filters: int, blocks_down,
         return MerlinUNet(out_channels, ckpt=merlin_ckpt, adabn=adabn)
     if arch == "dual":
         from valve_train.merlin_net import MerlinUNet, load_encoder_ckpt
-        model = MerlinUNet(out_channels, ckpt=None, adabn=adabn, dual=True)
+        model = MerlinUNet(out_channels, ckpt=None, adabn=adabn, dual=True,
+                           hilbert_dims=hilbert_dims)
         if merlin_ckpt:
             load_encoder_ckpt(model, merlin_ckpt)
         return model
     if arch == "hilbert":
         from valve_train.hilbert_mamba import HilbertUNet, load_hilbert_ckpt
-        model = HilbertUNet(out_channels)
+        model = HilbertUNet(out_channels, dims=hilbert_dims)
         if merlin_ckpt:
             load_hilbert_ckpt(model, merlin_ckpt)
         return model
@@ -118,6 +119,8 @@ def main():
     ap.add_argument("--adabn", action="store_true",
                     help="merlin：编码器 BN 保持 train 模式，用 CTA 数据重估 running stats")
     ap.add_argument("--merlin-ckpt", default=None, help="默认 Merlin/merlin/models/checkpoints/ 下的 release 权重")
+    ap.add_argument("--hilbert-dims", default="16,32,64,128",
+                    help="dual/hilbert 的 Hilbert 四阶段通道；O1 用 48,96,192,384")
     ap.add_argument("--enc-lr", type=float, default=1e-5, help="merlin 编码器 lr（解码器用 --lr）")
     ap.add_argument("--epochs", type=int, default=300)
     ap.add_argument("--batch", type=int, default=4)
@@ -137,6 +140,9 @@ def main():
     ap.add_argument("--max-iters", type=int, default=0, help=">0 时每个 epoch 只跑这么多 batch（冒烟用）")
     ap.add_argument("--resume", action="store_true")
     args = ap.parse_args()
+    hilbert_dims = tuple(int(v) for v in args.hilbert_dims.split(","))
+    if len(hilbert_dims) != 4:
+        ap.error("--hilbert-dims 需要 4 个整数，如 48,96,192,384")
 
     torch.manual_seed(args.seed)
     torch.backends.cudnn.benchmark = True
@@ -164,7 +170,7 @@ def main():
 
     model = build_model(args.arch, len(LANDMARKS), args.init_filters,
                         [int(v) for v in args.blocks_down.split(",")],
-                        args.merlin_ckpt, args.adabn).to(device)
+                        args.merlin_ckpt, args.adabn, hilbert_dims).to(device)
     criterion = LandmarkHeatmapLoss(args.w_mse, args.w_dice, args.w_wing).to(device)
     if args.arch == "merlin":
         enc = [p for p in model.encoder.parameters() if p.requires_grad]

@@ -36,7 +36,7 @@
 
 新臂必须用同一套折、同一套 recipe、同一套 420 例重跑后才可比；旧数字不能直接当新结论。
 E3-M 用归档 E3b（长 SimMIM 100 ep），E3-M-SS 用归档 E3c（SimSiam 100 ep）；
-E3-H-SS 下游待跑；其余新臂结果见 §12.8–12.10，优化方案见 §13。
+E3-H-SS 下游已完成；新臂结果见 §12.8–12.11，优化方案见 §13。
 
 **新基线 B1/B2/B3（2026-12-05/07 完成，scratch、同一 landmark recipe、未调参）**：
 - B1 BasicUNet3D：**3.59 ± 1.38 mm / SDR@5 0.913**
@@ -518,6 +518,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-10 | E3-H 下游 | Hilbert-only + E3-H 编码器，landmark 3 折 | 4.773 / 5.044 / 4.672 → **4.83 ± 0.19 mm**；SDR@5 0.642；1.7 h | 完成；Hilbert-only 明显弱 |
 | 2026-12-10 | E3-H-SS | Hilbert-only，SimSiam，100 ep × 100 iter | `logs/20261210_175500/encoder_hilbert.pth`；loss −0.2037→−0.9822；0.32 s/iter；0.9 h | 预训练完成 |
 | 2026-12-10 | E3-H-SS 下游 | Hilbert-only + E3-H-SS 编码器，landmark 3 折 | 4.853 / 4.897 / 5.054 → **4.94 ± 0.11 mm**；SDR@5 0.647；1.4 h | 完成；与 E3-H 持平 |
+| 2026-12-10 | O1 impl | `--hilbert-dims 48,96,192,384`；dual SimSiam 1 iter | Hilbert 15.67M / HilbertUNet 21.13M / dual 140.71M；loss −0.0158（batch 4）；ckpt 回载 ok | 代码就绪 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
@@ -698,10 +699,10 @@ CT_Seg 的 HilbertMamba 在配置里改成了 `feat_size=[16,32,64,128]`；本�
 | 配置 | dims | Hilbert 编码器 | 我们的 HilbertUNet | dual 总参数 |
 |---|---|---|---|---|
 | 当前 | 16 / 32 / 64 / 128 | 1.85 M | ~2.5 M | 126.8 M |
-| **恢复（O1）** | **48 / 96 / 192 / 384** | **15.67 M** | **~20–21 M（估算）** | **~140.7 M** |
-| 更大（O1+，可选） | 96 / 192 / 384 / 768 | 61.67 M | ~78 M | ~187 M |
+| **恢复（O1）** | **48 / 96 / 192 / 384** | **15.67 M** | **21.13 M** | **140.71 M** |
+| 更大（O1+，可选） | 96 / 192 / 384 / 768 | 61.67 M | ~78 M（估算） | ~187 M（估算） |
 
-- 参数量来自实际实例化（编码器含 Mamba/GSC/MLP；HilbertUNet 解码器为估算，含 norm/resblock 后略高）。
+- 参数量来自实际实例化（编码器含 Mamba/GSC/MLP；O1 的 HilbertUNet 解码器实测 5.5 M）。
 - O1 只改宽度，不改扫描方式、深度和预训练数据；dual 增量约 **+13.9 M**，显存/时间预计增加 20–40%。
 - 若 O1 仍不涨，再考虑 96/192/384/768 或完整 SegMamba 的 768 维 decoder（O3）。
 
@@ -716,7 +717,12 @@ CT_Seg 的 HilbertMamba 在配置里改成了 `feat_size=[16,32,64,128]`；本�
    - `encoder_dual.pth` / `encoder_hilbert.pth` 键格式不变。
 4. `ssl.py` / `train.py` / `seg.py` 增加 `--hilbert-dims 48,96,192,384`（默认当前 16/32/64/128，保持旧实验可复现）。
 5. `Hilbert3DMapper` 的 side 仍是 64/32/16/8，不变。
-6. 冒烟：O1 的 **dual + SimSiam** 1 iter，记录显存/时间；再跑 100 ep 预训练和下游 3 折。
+6. ✅ **已实现（2026-12-10）**：
+   - 参数：Hilbert **15.67 M**、HilbertUNet **21.13 M**（解码器 5.5 M）、dual **140.71 M**。
+   - 冒烟：dual SimSiam batch 2 loss **−0.0214**（2.35 s/iter）；batch 4 loss **−0.0158**
+     （3.45 s/iter 首 iter）；`encoder_dual.pth` 1192 张量回载 ok；
+     landmark dual 2.4 s / hilbert 1.6 s，各 1 iter 通过。
+   - 全量 O1 预计 6–8 h（3.45 s/iter × 10k，首 iter），可上 batch 4；**尚未起跑**。
 
 **O1 实验臂（本轮只跑整体模型）**：
 

@@ -193,6 +193,8 @@ def main():
     ap.add_argument("--adabn", action="store_true")
     ap.add_argument("--merlin-ckpt", default=None,
                     help="Merlin 编码器初始化（E3c: logs/20261125_184020/encoder.pth）")
+    ap.add_argument("--hilbert-dims", default="16,32,64,128",
+                    help="dual/hilbert 的 Hilbert 四阶段通道；O1 用 48,96,192,384")
     ap.add_argument("--enc-lr", type=float, default=1e-5)
     ap.add_argument("--epochs", type=int, default=300)
     ap.add_argument("--batch", type=int, default=2)
@@ -223,6 +225,9 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--max-iters", type=int, default=0, help=">0 时每个 epoch 只跑这么多 batch（冒烟用）")
     args = ap.parse_args()
+    hilbert_dims = tuple(int(v) for v in args.hilbert_dims.split(","))
+    if len(hilbert_dims) != 4:
+        ap.error("--hilbert-dims 需要 4 个整数，如 48,96,192,384")
 
     torch.manual_seed(args.seed)
     torch.backends.cudnn.benchmark = True
@@ -242,7 +247,7 @@ def main():
                             shuffle=False, num_workers=args.workers)
         model = build_model(args.arch, 1, args.init_filters,
                             [int(v) for v in args.blocks_down.split(",")],
-                            args.merlin_ckpt, args.adabn).to(device)
+                            args.merlin_ckpt, args.adabn, hilbert_dims).to(device)
         if args.eval_ckpt:
             ck = torch.load(args.eval_ckpt, map_location="cpu")
             model.load_state_dict(ck["model"])
@@ -270,7 +275,7 @@ def main():
 
     model = build_model(args.arch, 1, args.init_filters,
                         [int(v) for v in args.blocks_down.split(",")],
-                        args.merlin_ckpt, args.adabn).to(device)
+                        args.merlin_ckpt, args.adabn, hilbert_dims).to(device)
     if args.arch == "merlin":
         enc = [p for p in model.encoder.parameters() if p.requires_grad]
         dec = [p for n, p in model.named_parameters()

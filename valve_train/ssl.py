@@ -147,6 +147,8 @@ def main():
     ap.add_argument("--grid", default="merlin", choices=list(GRIDS))
     ap.add_argument("--merlin-ckpt", default=None,
                     help="初始化权重：dual / hilbert ckpt 或旧 E3c；默认 release Merlin 权重")
+    ap.add_argument("--hilbert-dims", default="16,32,64,128",
+                    help="dual/hilbert 的 Hilbert 四阶段通道；O1 用 48,96,192,384")
     ap.add_argument("--epochs", type=int, default=0,
                     help="0 = 100（SimMIM 主线 / SimSiam 对照同预算）")
     ap.add_argument("--iters", type=int, default=100, help="每 epoch 的 iter 数")
@@ -165,6 +167,9 @@ def main():
     if args.demo:
         demo()
         return
+    hilbert_dims = tuple(int(v) for v in args.hilbert_dims.split(","))
+    if len(hilbert_dims) != 4:
+        ap.error("--hilbert-dims 需要 4 个整数，如 48,96,192,384")
     if not args.out:
         ap.error("--out 必填（或用 --demo）")
     if args.epochs <= 0:
@@ -184,16 +189,17 @@ def main():
     print(f"ssl pool={len(paths)} shape={shape} batch={args.batch} "
           f"objective={args.objective} arch={args.arch}")
 
-    feat_dim = {"dual": 2048 + 128, "hilbert": 128}.get(args.arch, 2048)
+    feat_dim = {"dual": 2048 + hilbert_dims[-1],
+                "hilbert": hilbert_dims[-1]}.get(args.arch, 2048)
     if args.objective == "mask":
         # adabn=True：编码器 BN 用预训练池数据重估统计量（同 E2 的结论）
         if args.arch == "dual":
-            model = MerlinUNet(1, ckpt=None, adabn=True, dual=True)
+            model = MerlinUNet(1, ckpt=None, adabn=True, dual=True, hilbert_dims=hilbert_dims)
             if args.merlin_ckpt:
                 load_encoder_ckpt(model, args.merlin_ckpt)
         elif args.arch == "hilbert":
             from valve_train.hilbert_mamba import HilbertUNet, load_hilbert_ckpt
-            model = HilbertUNet(1)
+            model = HilbertUNet(1, dims=hilbert_dims)
             if args.merlin_ckpt:
                 load_hilbert_ckpt(model, args.merlin_ckpt)
         else:
@@ -236,7 +242,7 @@ def main():
             return sd
     else:
         if args.arch == "dual":
-            model = MerlinUNet(1, ckpt=None, adabn=True, dual=True)
+            model = MerlinUNet(1, ckpt=None, adabn=True, dual=True, hilbert_dims=hilbert_dims)
             if args.merlin_ckpt:
                 load_encoder_ckpt(model, args.merlin_ckpt)
             model.to(device)
@@ -260,7 +266,7 @@ def main():
                 return sd
         elif args.arch == "hilbert":
             from valve_train.hilbert_mamba import HilbertUNet, load_hilbert_ckpt
-            model = HilbertUNet(1)
+            model = HilbertUNet(1, dims=hilbert_dims)
             if args.merlin_ckpt:
                 load_hilbert_ckpt(model, args.merlin_ckpt)
             model.to(device)

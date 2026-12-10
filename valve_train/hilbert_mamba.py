@@ -250,24 +250,27 @@ class _ResBlock(nn.Module):
 class HilbertUNet(nn.Module):
     """HilbertMamba-only：Hilbert 编码器 + 轻量 UNet 解码器（E3-H 用）。
 
-    编码器 4 级输出 64³/32³/16³/8³（16/32/64/128 ch）；解码器从 8³ 收到 128³，
+    编码器 4 级输出 64³/32³/16³/8³（通道 dims[0..3]）；解码器从 8³ 收到 128³，
     最后 trilinear 回输入尺寸（224×224×160 或 patch）。SimSiam 只用 `forward_ssl`。
+    解码器通道按 `dims` 自动生成，O1 用 dims=(48,96,192,384)。
     """
 
     def __init__(self, out_channels=5, dims=(16, 32, 64, 128)):
         super().__init__()
+        assert len(dims) == 4
         self.hilbert = HilbertBranch(dims=dims)
+        d0, d1, d2, d3 = dims
         self.up = nn.ModuleList([
-            nn.ConvTranspose3d(128, 64, 3, 2, padding=1, output_padding=1, bias=False),
-            nn.ConvTranspose3d(64, 32, 3, 2, padding=1, output_padding=1, bias=False),
-            nn.ConvTranspose3d(32, 16, 3, 2, padding=1, output_padding=1, bias=False),
-            nn.ConvTranspose3d(16, 16, 3, 2, padding=1, output_padding=1, bias=False),
+            nn.ConvTranspose3d(d3, d2, 3, 2, padding=1, output_padding=1, bias=False),
+            nn.ConvTranspose3d(d2, d1, 3, 2, padding=1, output_padding=1, bias=False),
+            nn.ConvTranspose3d(d1, d0, 3, 2, padding=1, output_padding=1, bias=False),
+            nn.ConvTranspose3d(d0, d0, 3, 2, padding=1, output_padding=1, bias=False),
         ])
         self.skip_proj = nn.ModuleList([
-            nn.Conv3d(64, 64, 1), nn.Conv3d(32, 32, 1), nn.Conv3d(16, 16, 1)])
-        self.blocks = nn.ModuleList([_ResBlock(64), _ResBlock(32),
-                                     _ResBlock(16), _ResBlock(16)])
-        self.head = nn.Conv3d(16, out_channels, 1)
+            nn.Conv3d(d2, d2, 1), nn.Conv3d(d1, d1, 1), nn.Conv3d(d0, d0, 1)])
+        self.blocks = nn.ModuleList([_ResBlock(d2), _ResBlock(d1),
+                                     _ResBlock(d0), _ResBlock(d0)])
+        self.head = nn.Conv3d(d0, out_channels, 1)
         nn.init.zeros_(self.head.weight)
         nn.init.constant_(self.head.bias, -4.0)
 

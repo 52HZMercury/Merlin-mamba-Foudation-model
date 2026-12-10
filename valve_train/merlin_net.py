@@ -98,7 +98,8 @@ class MerlinUNet(nn.Module):
     SKIP_CH = (1024, 512, 256, 64, 3)          # layer3, layer2, layer1, conv1, 原始输入
 
     def __init__(self, out_channels=5, widths=(256, 128, 64, 32, 16), ckpt=None,
-                 adabn=False, dual=False, scratch=False):
+                 adabn=False, dual=False, scratch=False,
+                 hilbert_dims=(16, 32, 64, 128)):
         super().__init__()
         assert len(widths) == 5
         self.adabn = adabn
@@ -109,7 +110,7 @@ class MerlinUNet(nn.Module):
         if dual:
             # HilbertMamba 只在 dual 路径 import；E0/E2 不需要 mamba_ssm
             from valve_train.hilbert_mamba import HilbertBranch
-            self.hilbert = HilbertBranch()
+            self.hilbert = HilbertBranch(dims=hilbert_dims)
             self.hilbert_proj = nn.Conv3d(self.hilbert.out_dim, widths[0], 1)
             # 零初始化：训练起点严格等于 Merlin-only（Hilbert 侧贡献为 0）
             nn.init.zeros_(self.hilbert_proj.weight)

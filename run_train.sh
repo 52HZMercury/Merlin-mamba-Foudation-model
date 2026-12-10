@@ -6,6 +6,7 @@
 #   E0 从零:  ARCH=segresnet bash run_train.sh --grid merlin --fold 0
 #   E2 单分支: ARCH=merlin bash run_train.sh --grid merlin --fold 0 --adabn
 #   基线/架构对照: ARCH=basicunet|segresnet_plain|unetr|merlin_scratch|dual_scratch|hilbert
+#   O1 下游: 加 --hilbert-dims 48,96,192,384（配合 O1 的 encoder_dual.pth）
 #     （unetr 固定整卷 224×224×160）
 #
 # 每次启动：
