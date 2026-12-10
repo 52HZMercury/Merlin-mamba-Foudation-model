@@ -13,7 +13,8 @@
 - ✅ E3-SS 下游 3 折：**2.67 ± 0.18 mm / SDR@5 0.914**（与 E3-M-SS 持平）
 - ✅ E3-H SimMIM 预训练：`logs/20261210_004053/encoder_hilbert.pth`（0.8 h）
 - ✅ E3-H 下游 3 折：**4.83 ± 0.19 mm / SDR@5 0.642**（Hilbert-only 明显弱）
-- ✅ E3-H-SS SimSiam 预训练：`logs/20261210_175500/encoder_hilbert.pth`（0.9 h）；下游 3 折待跑
+- ✅ E3-H-SS SimSiam 预训练：`logs/20261210_175500/encoder_hilbert.pth`（0.9 h）
+- 🔄 E3-H-SS 下游 3 折运行中：fold 0 `logs/20261210_185655`
 - ⏳ E4 分割、E5–E7；模型优化方案见 EXPERIMENT_LOG §13
 
 完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；
