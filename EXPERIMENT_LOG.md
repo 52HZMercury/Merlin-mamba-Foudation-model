@@ -525,6 +525,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-10 | O1 impl | `--hilbert-dims 48,96,192,384`；dual SimSiam 1 iter | Hilbert 15.67M / HilbertUNet 21.13M / dual 140.71M；loss −0.0158（batch 4）；ckpt 回载 ok | 代码就绪 |
 | 2026-12-10/11 | O1 预训练 | dual，Hilbert 48/96/192/384，SimSiam，100 ep × 100 iter | `logs/20261210_210608/encoder_dual.pth`；loss −0.9784；1.79 s/iter；5.0 h | 完成 |
 | 2026-12-11 | O1 下游 | dual + O1 编码器，landmark 3 折 | 3.130 / 3.159 / 2.789 → **3.03 ± 0.21 mm**；SDR@5 0.904；6.8 h | 完成；低于 E3-SS |
+| 2026-12-11 | O2a impl | `--fusion multi`；O2a/O2b 各 1 iter | O2a 126.97M（fusion 0.175M）；O2b 140.97M（fusion 0.349M）；loss 0.9160 / 0.9170 | 代码就绪 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
@@ -804,6 +805,12 @@ E3-O1-HSS（Hilbert-only，容量 vs 融合对照），以及所有 Hilbert-only
 O2a 用当前 dims + E3-SS 编码器（只改融合，隔离融合效应）；O2b 用 O1 dims + O1 编码器
 （只改融合，检验融合能否救大分支）。先 O2a。
 
+**O2a 实现状态（2026-12-11）**：`GatedFusion` 已接入 `MerlinUNet(fusion="multi")`，
+Hilbert 的 8³/16³/32³/64³ 特征分别注入解码器 7×7×10 / 14×14×20 / 28×28×40 / 56×56×80；
+`proj_h` 与 gate 零初始化，起点等价 Merlin-only。`--fusion multi` 已接入 train/seg（默认 bottleneck）。
+参数：O2a **126.97 M**（融合 0.175 M）、O2b **140.97 M**（融合 0.349 M）。
+1-iter smoke：O2a loss 0.9160（2.4 s）、O2b loss 0.9170（2.6 s），均通过；**全量未跑**。
+
 **建议顺序**：O1（✅ 完成）→ O2a → 视结果决定 O2b / O3 / O4。
 O5/O6 与所有消融（E3-O1-MIM、E3-O1-HSS）**等最优架构确定后再做**。
 不要一次全上；每步只改一个因素，保持同折、同 recipe、同 420 例。
@@ -812,8 +819,8 @@ O5/O6 与所有消融（E3-O1-MIM、E3-O1-HSS）**等最优架构确定后再做
 
 - O1（dual + SimSiam）：✅ 预训练 **5.0 h** + 下游 **6.8 h**；结果 **3.03 ± 0.21 / 0.904**，
   未达到 ≤2.55 的目标 → **参数不是瓶颈，直接转 O2**。
-- O2a（当前 dims + E3-SS 编码器）：只训融合 + 下游 3 折，约 8–10 h。
-- O2b（O1 dims + O1 编码器）：只训融合 + 下游 3 折，约 8–10 h。
+- O2a（当前 dims + E3-SS 编码器）：✅ 代码就绪；下游 3 折约 8–10 h（待跑）。
+- O2b（O1 dims + O1 编码器）：✅ 代码就绪；下游 3 折约 8–10 h（待跑）。
 - O3/O4：预计每个 10–20 h，先做 1 折筛选再补 3 折。
 - 成功标准：
   - O2a 相对 E3-SS **2.67**（同编码器，只改融合）均值 ≤2.55 或配对 p<0.05；

@@ -87,6 +87,30 @@ class ResBlock(nn.Module):
         return y + x
 
 
+class GatedFusion(nn.Module):
+    """把 Hilbert 某一级特征 gated 注入 Merlin 解码器同级特征。
+
+    y: (B, c_y, ...), h: (B, c_h, ...) -> y + sigmoid(gate([y,h])) * proj_h(h)
+    proj_h 零初始化：训练起点等于 Merlin-only。
+    """
+
+    def __init__(self, c_y, c_h, c_out):
+        super().__init__()
+        self.proj_h = nn.Conv3d(c_h, c_out, 1)
+        self.gate = nn.Conv3d(c_y + c_h, c_out, 1)
+        nn.init.zeros_(self.proj_h.weight)
+        nn.init.zeros_(self.proj_h.bias)
+        nn.init.zeros_(self.gate.weight)
+        nn.init.zeros_(self.gate.bias)
+
+    def forward(self, y, h):
+        if h.shape[2:] != y.shape[2:]:
+            h = F.interpolate(h, size=y.shape[2:], mode="trilinear",
+                              align_corners=False)
+        g = torch.sigmoid(self.gate(torch.cat([y, h], dim=1)))
+        return y + g * self.proj_h(h)
+
+
 def _deconv(cin, cout, xy_only):
     if xy_only:   # Z 已经满分辨率，只放大 X/Y（decoder 里张量是 (X,Y,Z)，卷积按 dim2,3,4 看）
         return nn.ConvTranspose3d(cin, cout, (3, 3, 1), (2, 2, 1),
@@ -99,23 +123,34 @@ class MerlinUNet(nn.Module):
 
     def __init__(self, out_channels=5, widths=(256, 128, 64, 32, 16), ckpt=None,
                  adabn=False, dual=False, scratch=False,
-                 hilbert_dims=(16, 32, 64, 128)):
+                 hilbert_dims=(16, 32, 64, 128), fusion="bottleneck"):
         super().__init__()
         assert len(widths) == 5
         self.adabn = adabn
         self.dual = dual
         self.scratch = scratch
+        self.fusion = fusion
         self.encoder = build_encoder(ckpt, scratch=scratch)
         self.proj = nn.Conv3d(2048, widths[0], 1)
+        dec = tuple(widths[1:]) + (widths[-1],)      # 5 级输出通道：128/64/32/16/16
         if dual:
             # HilbertMamba 只在 dual 路径 import；E0/E2 不需要 mamba_ssm
             from valve_train.hilbert_mamba import HilbertBranch
             self.hilbert = HilbertBranch(dims=hilbert_dims)
-            self.hilbert_proj = nn.Conv3d(self.hilbert.out_dim, widths[0], 1)
-            # 零初始化：训练起点严格等于 Merlin-only（Hilbert 侧贡献为 0）
-            nn.init.zeros_(self.hilbert_proj.weight)
-            nn.init.zeros_(self.hilbert_proj.bias)
-        dec = tuple(widths[1:]) + (widths[-1],)      # 5 级输出通道：128/64/32/16/16
+            if fusion == "multi":
+                d0, d1, d2, d3 = hilbert_dims
+                # bottleneck + 三个中间级：7×7×10 / 14×14×20 / 28×28×40 / 56×56×80
+                self.h_fuse = nn.ModuleList([
+                    GatedFusion(widths[0], d3, widths[0]),
+                    GatedFusion(dec[0], d2, dec[0]),
+                    GatedFusion(dec[1], d1, dec[1]),
+                    GatedFusion(dec[2], d0, dec[2]),
+                ])
+            else:
+                self.hilbert_proj = nn.Conv3d(self.hilbert.out_dim, widths[0], 1)
+                # 零初始化：训练起点严格等于 Merlin-only（Hilbert 侧贡献为 0）
+                nn.init.zeros_(self.hilbert_proj.weight)
+                nn.init.zeros_(self.hilbert_proj.bias)
         # Z 只降了 4 次（160→10），前 4 级要 2×，只有最后一级只在 X/Y 上 2×
         self.up = nn.ModuleList([_deconv(widths[i], dec[i], xy_only=False)
                                  for i in range(4)]
@@ -148,14 +183,21 @@ class MerlinUNet(nn.Module):
         y = self.proj(skips[5])
         f_h = None
         if self.dual:
-            h = self.hilbert(x)
-            h = F.interpolate(h, size=skips[5].shape[2:], mode="trilinear",
-                              align_corners=False)
-            y = y + self.hilbert_proj(h)
-            f_h = h.mean(dim=(2, 3, 4))
+            if self.fusion == "multi":
+                outs_h = self.hilbert.forward_all(x)
+                y = self.h_fuse[0](y, outs_h[3])
+                f_h = outs_h[3].mean(dim=(2, 3, 4))
+            else:
+                h = self.hilbert(x)
+                h = F.interpolate(h, size=skips[5].shape[2:], mode="trilinear",
+                                  align_corners=False)
+                y = y + self.hilbert_proj(h)
+                f_h = h.mean(dim=(2, 3, 4))
         for i, skip in enumerate(skips[4::-1]):
             y = self.up[i](y) + self.skip_proj[i](skip)
             y = self.blocks[i](y)
+            if self.dual and self.fusion == "multi" and i < 3:
+                y = self.h_fuse[i + 1](y, outs_h[2 - i])
         out = torch.flip(self.head(y), dims=(2, 3))
         if return_feat:
             return out, skips[5].mean(dim=(2, 3, 4)), f_h
@@ -189,7 +231,7 @@ def load_encoder_ckpt(model: nn.Module, path) -> None:
                 model.hilbert.load_state_dict(
                     {k[len(p):]: v for k, v in sd.items() if k.startswith(p)},
                     strict=True)
-            if any(k.startswith("fuse.") for k in sd):
+            if hasattr(model, "hilbert_proj") and any(k.startswith("fuse.") for k in sd):
                 p = "fuse."
                 model.hilbert_proj.load_state_dict(
                     {k[len(p):]: v for k, v in sd.items() if k.startswith(p)},
