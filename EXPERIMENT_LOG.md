@@ -527,6 +527,7 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-11 | O1 下游 | dual + O1 编码器，landmark 3 折 | 3.130 / 3.159 / 2.789 → **3.03 ± 0.21 mm**；SDR@5 0.904；6.8 h | 完成；低于 E3-SS |
 | 2026-12-11 | O2a impl | `--fusion multi`；O2a/O2b 各 1 iter | O2a 126.97M（fusion 0.175M）；O2b 140.97M（fusion 0.349M）；loss 0.9160 / 0.9170 | 代码就绪 |
 | 2026-12-11 | O2a 下游 | dual + E3-SS 编码器 + multi 融合，landmark 3 折 | fold 0 `logs/20261211_201036` 起跑；driver pid 463793；127.0M / 35 GB；约 2.5–3 h/折 | 运行中 |
+| 2026-12-11 | O2b 下游 | dual + O1 编码器 + multi 融合，landmark 3 折 | fold 0 `logs/20261211_201337` 起跑（与 O2a 并发）；driver pid 464415；141.0M / 42 GB | 运行中 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
@@ -812,6 +813,7 @@ Hilbert 的 8³/16³/32³/64³ 特征分别注入解码器 7×7×10 / 14×14×20
 参数：O2a **126.97 M**（融合 0.175 M）、O2b **140.97 M**（融合 0.349 M）。
 1-iter smoke：O2a loss 0.9160（2.4 s）、O2b loss 0.9170（2.6 s），均通过。
 全量 O2a 下游 3 折已于 2026-12-11 20:10 起跑（fold 0 `logs/20261211_201036`），顺序跑 3 折。
+O2b 3 折于 20:13 并发起跑（fold 0 `logs/20261211_201337`），单卡双 run 合计约 78 GB。
 
 **是否重新预训练**：O2a / O2b 第一轮**不重新 SSL**。E3-SS / O1 编码器已经预训练；
 multi-scale fusion 是新的**解码器侧**模块，先在 420 下游 GT 上训练，保持同编码器、同折、同 recipe，
@@ -826,8 +828,8 @@ multi-scale fusion 是新的**解码器侧**模块，先在 420 下游 GT 上训
 
 - O1（dual + SimSiam）：✅ 预训练 **5.0 h** + 下游 **6.8 h**；结果 **3.03 ± 0.21 / 0.904**，
   未达到 ≤2.55 的目标 → **参数不是瓶颈，直接转 O2**。
-- O2a（当前 dims + E3-SS 编码器）：▶ 运行中（2026-12-11 20:10 起跑，3 折顺序，约 8–9 h）。
-- O2b（O1 dims + O1 编码器）：✅ 代码就绪；下游 3 折约 8–10 h（O2a 结果出来后再决定）。
+- O2a（当前 dims + E3-SS 编码器）：▶ 运行中（2026-12-11 20:10 起跑，3 折顺序）。
+- O2b（O1 dims + O1 编码器）：▶ 运行中（2026-12-11 20:13 并发起跑，3 折顺序）；两 run 合计约 78 GB。
 - O3/O4：预计每个 10–20 h，先做 1 折筛选再补 3 折。
 - 成功标准：
   - O2a 相对 E3-SS **2.67**（同编码器，只改融合）均值 ≤2.55 或配对 p<0.05；

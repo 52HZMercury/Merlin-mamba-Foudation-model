@@ -17,7 +17,7 @@
 - ✅ E3-H-SS 下游 3 折：**4.94 ± 0.11 mm / SDR@5 0.647**（与 E3-H 持平）
 - ✅ O1 预训练完成：`logs/20261210_210608/encoder_dual.pth`（5.0 h，loss −0.9784）
 - ✅ O1 下游 3 折：**3.03 ± 0.21 mm / SDR@5 0.904**（低于 E3-SS 2.67；参数恢复无增益，下一步 O2）
-- ▶ O2a 下游 3 折运行中：`--fusion multi`（126.97M），fold 0 `logs/20261211_201036` 起跑
+- ▶ O2a / O2b 下游 3 折并发运行中：`--fusion multi`（127.0M / 141.0M），fold 0 `logs/20261211_201036`、`logs/20261211_201337`
 - ⏳ E4 分割、E5–E7；模型优化方案见 EXPERIMENT_LOG §13
 
 完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；
