@@ -16,7 +16,7 @@
 - ✅ E3-H-SS SimSiam 预训练：`logs/20261210_175500/encoder_hilbert.pth`（0.9 h）
 - ✅ E3-H-SS 下游 3 折：**4.94 ± 0.11 mm / SDR@5 0.647**（与 E3-H 持平）
 - ✅ O1 预训练完成：`logs/20261210_210608/encoder_dual.pth`（5.0 h，loss −0.9784）
-- 🔄 O1 下游 3 折运行中：fold 0 `logs/20261211_105754`
+- ✅ O1 下游 3 折：**3.03 ± 0.21 mm / SDR@5 0.904**（低于 E3-SS 2.67；参数恢复无增益，下一步 O2）
 - ⏳ E4 分割、E5–E7；模型优化方案见 EXPERIMENT_LOG §13
 
 完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；
@@ -34,6 +34,7 @@
 | E3-SS | Dual + SimSiam（新） | 2.67 ± 0.18 | 0.914 |
 | E3-H | Hilbert-only + SimMIM（新） | 4.83 ± 0.19 | 0.642 |
 | E3-H-SS | Hilbert-only + SimSiam（新） | 4.94 ± 0.11 | 0.647 |
+| O1 | Dual + Hilbert 48/96/192/384 + SimSiam | 3.03 ± 0.21 | 0.904 |
 | B1 | BasicUNet3D scratch | 3.59 ± 1.38 | 0.913 |
 | B2 | SegResNet3D scratch | 4.07 ± 3.00 | 0.922 |
 | B3 | UNETR3D scratch（未调参） | 9.03 ± 3.49 | 0.813 |
@@ -41,7 +42,7 @@
 | B5 | Dual scratch | 3.22 ± 0.62 | 0.888 |
 
 归档分割：root 整卷 Dice 0.948，calc 滑窗 Dice 0.687。
-当前 E3 / E3-SS / E3-H / E3-H-SS 均已出结果；下一步按 §13 做模型优化。
+当前 E3 / E3-SS / E3-H / E3-H-SS / O1 均已出结果；参数恢复无效，下一步 O2 多尺度融合。
 
 ## 环境
 
