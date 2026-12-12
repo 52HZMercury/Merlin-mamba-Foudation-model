@@ -20,7 +20,7 @@
 - ✅ O2a 下游 3 折：**2.78 ± 0.06 mm / SDR@5 0.918**（multi 融合 + E3-SS 编码器，11.1 h）
 - ✅ O2b 下游 3 折：**2.82 ± 0.11 mm / SDR@5 0.914**（multi 融合 + O1 编码器，10.9 h）
 - ✅ O3 fold 0：**2.741 mm / SDR@5 0.921**（三向 Hilbert + FUE，基于 O2a；未达 2.70 筛选线）
-- ▶ O3 fold 1/2 运行中：fold 1 `logs/20261212_135204` 起跑，预计 ~5 h
+- ▶ O3 fold 1/2 运行中：fold 1 `logs/20261212_135923` 起跑，实时日志 `out.log`，预计 ~5 h
 - ⏳ E4 分割、E5–E7；模型优化方案见 EXPERIMENT_LOG §13
 
 完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；
@@ -118,5 +118,5 @@ bash run_seg.sh --target calc --arch dual --adabn \
 `unetr`、`merlin_scratch`、`dual_scratch`。
 
 每次 run 的产物在 `logs/<YYYYmmdd_HHMMSS>/`（`log.csv`、`best.pth`、`last.pth`、TensorBoard），
-stdout 在仓库根目录 `out.log`（并发 run 时写在各自 run 目录的 `stdout.log`）。
+实时 stdout 统一写仓库根目录 `out.log`；顺序/并发 driver 在每折结束时复制到对应 run 目录的 `stdout.log`。
 `logs/` 不提交 git。
