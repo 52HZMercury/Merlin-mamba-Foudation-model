@@ -19,7 +19,7 @@
 - ✅ O1 下游 3 折：**3.03 ± 0.21 mm / SDR@5 0.904**（低于 E3-SS 2.67；参数恢复无增益，下一步 O2）
 - ✅ O2a 下游 3 折：**2.78 ± 0.06 mm / SDR@5 0.918**（multi 融合 + E3-SS 编码器，11.1 h）
 - ✅ O2b 下游 3 折：**2.82 ± 0.11 mm / SDR@5 0.914**（multi 融合 + O1 编码器，10.9 h）
-- ▶ O3 fold 0 运行中：`--o3` 三向 Hilbert 扫描 + FUE（基于 O2a，126.97M），`logs/20261212_093244`
+- ✅ O3 fold 0：**2.741 mm / SDR@5 0.921**（三向 Hilbert + FUE，基于 O2a；未达 2.70 筛选线，待定补折）
 - ⏳ E4 分割、E5–E7；模型优化方案见 EXPERIMENT_LOG §13
 
 完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；
@@ -48,7 +48,8 @@
 
 归档分割：root 整卷 Dice 0.948，calc 滑窗 Dice 0.687。
 当前 E3 / E3-SS / E3-H / E3-H-SS / O1 / O2a / O2b 均已出结果。
-参数恢复与多尺度融合都没有超过单分支 E3-M-SS / E3-SS 的 2.67；O3 改 Hilbert 分支结构，代码就绪待跑。
+参数恢复与多尺度融合都没有超过单分支 E3-M-SS / E3-SS 的 2.67。
+O3（三向 Hilbert + FUE）fold 0 为 2.741，优于 O2a 同折 2.819，待定补 fold 1/2。
 
 ## 环境
 
