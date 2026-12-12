@@ -10,8 +10,10 @@
 #   O2a: --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
 #   O2b: --fusion multi --hilbert-dims 48,96,192,384 --merlin-ckpt logs/20261210_210608/encoder_dual.pth
 #   O3:  --o3 --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-#   O4:  --o4 --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
+#   O4a: --o4 --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
 #        （--o4 已隐含 O3 的三向扫描 + FUE；attention 零初始化，起点与 O3 相同）
+#   O4b: PY=$HOME/anaconda3/envs/mamba-merlin2/bin/python bash run_train.sh ... --o4-mamba2
+#        （Mamba2 替换 v3；新块随机初始化，只加载 downsample/GSC/MLP）
 #     （unetr 固定整卷 224×224×160）
 #
 # 每次启动：

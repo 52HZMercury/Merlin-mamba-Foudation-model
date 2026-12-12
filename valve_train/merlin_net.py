@@ -124,16 +124,17 @@ class MerlinUNet(nn.Module):
     def __init__(self, out_channels=5, widths=(256, 128, 64, 32, 16), ckpt=None,
                  adabn=False, dual=False, scratch=False,
                  hilbert_dims=(16, 32, 64, 128), fusion="bottleneck",
-                 o3=False, o4=False):
+                 o3=False, o4=False, o4b=False):
         super().__init__()
         assert len(widths) == 5
         self.adabn = adabn
         self.dual = dual
         self.scratch = scratch
         self.fusion = fusion
-        self.o3 = o3 or o4
-        self.o4 = o4
-        assert not (o3 or o4) or (dual and fusion == "multi"), \
+        self.o3 = o3 or o4 or o4b
+        self.o4 = o4 or o4b
+        self.o4b = o4b
+        assert not (o3 or o4 or o4b) or (dual and fusion == "multi"), \
             "O3/O4 基于 O2a：需要 dual=True 且 fusion='multi'"
         self.encoder = build_encoder(ckpt, scratch=scratch)
         self.proj = nn.Conv3d(2048, widths[0], 1)
@@ -142,8 +143,9 @@ class MerlinUNet(nn.Module):
             # HilbertMamba 只在 dual 路径 import；E0/E2 不需要 mamba_ssm
             from valve_train.hilbert_mamba import HilbertBranch
             self.hilbert = HilbertBranch(dims=hilbert_dims,
-                                         scan="tri" if (o3 or o4) else "bi",
-                                         fue=(o3 or o4), attn=o4)
+                                         scan="tri" if (o3 or o4 or o4b) else "bi",
+                                         fue=(o3 or o4 or o4b),
+                                         attn=(o4 or o4b), mamba2=o4b)
             if fusion == "multi":
                 d0, d1, d2, d3 = hilbert_dims
                 # bottleneck + 三个中间级：7×7×10 / 14×14×20 / 28×28×40 / 56×56×80
@@ -236,13 +238,29 @@ def load_encoder_ckpt(model: nn.Module, path) -> None:
             if any(k.startswith("hilbert.") for k in sd):
                 p = "hilbert."
                 sd_h = {k[len(p):]: v for k, v in sd.items() if k.startswith(p)}
-                missing, unexpected = model.hilbert.load_state_dict(sd_h, strict=False)
-                bad = [k for k in missing if not k.startswith("encoder.token_attn.")]
-                if unexpected or bad:
-                    raise RuntimeError(
-                        f"hilbert ckpt 不匹配: missing={bad[:5]} unexpected={unexpected[:5]}")
-                if missing:
-                    print(f"hilbert ckpt: {len(missing)} 个新增参数（O4 token_attn）随机初始化")
+                if getattr(model, "o4b", False):
+                    # Mamba2 的块结构与 Mamba1 v3 完全不同：跳过所有 stages/attention，
+                    # 只加载 downsample / GSC / MLP / norm。
+                    sd_h = {k: v for k, v in sd_h.items()
+                            if not k.startswith("encoder.stages.")
+                            and not k.startswith("encoder.token_attn.")}
+                    missing, unexpected = model.hilbert.load_state_dict(sd_h, strict=False)
+                    bad = [k for k in missing
+                           if not k.startswith("encoder.stages.")
+                           and not k.startswith("encoder.token_attn.")]
+                    if unexpected or bad:
+                        raise RuntimeError(
+                            f"hilbert ckpt 不匹配: missing={bad[:5]} unexpected={unexpected[:5]}")
+                    print(f"hilbert ckpt: O4b 跳过 stages/attention，"
+                          f"{len(missing)} 个参数随机初始化")
+                else:
+                    missing, unexpected = model.hilbert.load_state_dict(sd_h, strict=False)
+                    bad = [k for k in missing if not k.startswith("encoder.token_attn.")]
+                    if unexpected or bad:
+                        raise RuntimeError(
+                            f"hilbert ckpt 不匹配: missing={bad[:5]} unexpected={unexpected[:5]}")
+                    if missing:
+                        print(f"hilbert ckpt: {len(missing)} 个新增参数（O4 token_attn）随机初始化")
             if hasattr(model, "hilbert_proj") and any(k.startswith("fuse.") for k in sd):
                 p = "fuse."
                 model.hilbert_proj.load_state_dict(

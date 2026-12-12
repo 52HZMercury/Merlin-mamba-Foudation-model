@@ -89,23 +89,35 @@ class MambaLayer(nn.Module):
     """
 
     def __init__(self, dim, d_state=16, d_conv=4, expand=2,
-                 num_slices=None, hilbertMaps=None, scan="bi"):
+                 num_slices=None, hilbertMaps=None, scan="bi", mamba2=False):
         super().__init__()
         assert scan in ("bi", "tri"), f"scan={scan}"
         self.dim = dim
         self.scan = scan
-        self.norm = nn.LayerNorm(dim)
+        self.mamba2 = mamba2
+        # Mamba2 内部自带 LayerNorm；Mamba1 v3 不带，由本层先 norm
+        self.norm = nn.Identity() if mamba2 else nn.LayerNorm(dim)
         self.hilbertMaps = hilbertMaps
         self.forward_indices = {}
         self.inverse_indices = {}
-        self.mamba = Mamba(
-            d_model=dim,
-            d_state=d_state,
-            d_conv=d_conv,
-            expand=expand,
-            bimamba_type="v3",
-            nslices=num_slices,
-        )
+        if mamba2:
+            from mamba_ssm import Mamba2
+            self.mamba = Mamba2(
+                d_model=dim,
+                d_state=64,
+                d_conv=d_conv,
+                expand=expand,
+                headdim=min(64, dim),
+            )
+        else:
+            self.mamba = Mamba(
+                d_model=dim,
+                d_state=d_state,
+                d_conv=d_conv,
+                expand=expand,
+                bimamba_type="v3",
+                nslices=num_slices,
+            )
 
     @staticmethod
     def _rotate(p, r):
@@ -142,7 +154,11 @@ class MambaLayer(nn.Module):
         outs = []
         for p, p_inv in zip(ps, pinvs):
             seq = x_flat[:, :, p].transpose(-1, -2)      # (B,L,C)
-            out = self.mamba(self.norm(seq))
+            if self.mamba2:                              # Mamba2 无双向，正反各跑一次
+                out = 0.5 * (self.mamba(seq)
+                             + self.mamba(seq.flip(1)).flip(1))
+            else:
+                out = self.mamba(self.norm(seq))
             out = out.transpose(-1, -2)[:, :, p_inv]     # (B,C,L)
             outs.append(out.view(b, c, side, side, side))
         return torch.stack(outs).mean(0) + x
@@ -228,10 +244,12 @@ class GSC(nn.Module):
 
 class MambaEncoder(nn.Module):
     def __init__(self, in_chans=1, depths=(2, 2, 2, 2), dims=(16, 32, 64, 128),
-                 hilbertMaps=None, scan="bi", fue=False, attn=False):
+                 hilbertMaps=None, scan="bi", fue=False, attn=False,
+                 mamba2=False):
         super().__init__()
         self.hilbertMaps = hilbertMaps
         self.fue = fue
+        self.mamba2 = mamba2
         self.token_attn = HilbertAttention(dims[2]) if attn else None
         self.downsample_layers = nn.ModuleList()
         self.downsample_layers.append(
@@ -250,7 +268,7 @@ class MambaEncoder(nn.Module):
             self.gscs.append(GSC(dims[i]))
             self.stages.append(nn.Sequential(*[
                 MambaLayer(dim=dims[i], num_slices=num_slices_list[i],
-                           hilbertMaps=hilbertMaps, scan=scan)
+                           hilbertMaps=hilbertMaps, scan=scan, mamba2=mamba2)
                 for _ in range(depths[i])]))
 
         self.out_indices = (0, 1, 2, 3)
@@ -284,13 +302,13 @@ class HilbertBranch(nn.Module):
     """
 
     def __init__(self, in_chans=1, dims=(16, 32, 64, 128), depths=(2, 2, 2, 2),
-                 size=128, scan="bi", fue=False, attn=False):
+                 size=128, scan="bi", fue=False, attn=False, mamba2=False):
         super().__init__()
         self.size = int(size)
         maps = Hilbert3DMapper(sides=(64, 32, 16, 8)).hilbert3dMaps
         self.encoder = MambaEncoder(in_chans, depths=tuple(depths),
                                     dims=tuple(dims), hilbertMaps=maps,
-                                    scan=scan, fue=fue, attn=attn)
+                                    scan=scan, fue=fue, attn=attn, mamba2=mamba2)
         self.out_dim = dims[-1]
 
     def forward_all(self, x):

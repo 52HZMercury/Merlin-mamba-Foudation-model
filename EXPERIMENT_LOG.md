@@ -934,8 +934,11 @@ SegMamba 的 768 维 decoder 属于 Hilbert-only 分支，不在 dual 的 O3 范
 参数 **127.27 M（+0.30 M）**；E3-SS ckpt 部分加载（仅 `encoder.token_attn.*` 13 个参数随机初始化）。
 smoke：loss 0.9149、50.1 s/epoch（O3 49.9 s），`logs/20261212_222134`。
 fold 0 筛选已于 22:23 起跑（`logs/20261212_222300`）。
-**O4b（Mamba-2）**：已克隆新 env `mamba-merlin2`；官方 `mamba-ssm 2.3.2` 正在编译，
-`causal-conv1d` 预编译 wheel 下载失败，待用 `CAUSAL_CONV1D_FORCE_BUILD=TRUE` 重编。
+**O4b（Mamba-2）**：`--o4-mamba2` 代码已实现：Mamba2 替换 `stages` 内的 Bi-Mamba v3，
+每个 Hilbert 序正/反各跑一次；只加载 downsample/GSC/MLP/norm，stages/attention 随机初始化。
+已克隆新 env `mamba-merlin2`；`causal-conv1d 1.5.3.post1` 从 `mamba-merlin` 复制（同一 torch/CUDA）。
+官方 `mamba-ssm 2.3.2` 强制源码编译中；首次失败是 `cicc` 不在 PATH，已加
+`$CONDA_PREFIX/nvvm/bin` 重试。编译成功后再 smoke。
 不要一次全上；每步只改一个因素，保持同折、同 recipe、同 420 例。
 
 ### 13.5 预算与成功标准
