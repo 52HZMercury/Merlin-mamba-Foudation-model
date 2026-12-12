@@ -4,6 +4,8 @@
 #   主动脉根: bash run_seg.sh --target root --adabn --merlin-ckpt logs/<TS>/encoder_dual.pth
 #   钙化:     bash run_seg.sh --target calc --adabn --merlin-ckpt logs/<TS>/encoder_dual.pth \
 #               --patch 64,64,32 --w-bce 0.1 --sw --val-interval 20
+#   O3:       bash run_seg.sh --target root --adabn --fusion multi --o3 \
+#               --merlin-ckpt logs/20261208_235341/encoder_dual.pth
 #   从零基线: ARCH=segresnet bash run_seg.sh --target root
 #   小基线:   ARCH=basicunet|segresnet_plain|merlin_scratch|dual_scratch|hilbert
 #             （unetr 固定整卷，只用于 root 整卷，不用于 calc patch）

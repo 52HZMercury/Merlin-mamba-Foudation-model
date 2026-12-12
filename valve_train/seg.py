@@ -197,6 +197,8 @@ def main():
                     help="dual/hilbert 的 Hilbert 四阶段通道；O1 用 48,96,192,384")
     ap.add_argument("--fusion", default="bottleneck", choices=["bottleneck", "multi"],
                     help="dual 融合：bottleneck=只融合 8³；multi=多尺度 gated 融合（O2a）")
+    ap.add_argument("--o3", action="store_true",
+                    help="O3：在 O2a 上把 Hilbert 分支改为三向 Hilbert 扫描 + FUE")
     ap.add_argument("--enc-lr", type=float, default=1e-5)
     ap.add_argument("--epochs", type=int, default=300)
     ap.add_argument("--batch", type=int, default=2)
@@ -230,6 +232,8 @@ def main():
     hilbert_dims = tuple(int(v) for v in args.hilbert_dims.split(","))
     if len(hilbert_dims) != 4:
         ap.error("--hilbert-dims 需要 4 个整数，如 48,96,192,384")
+    if args.o3 and (args.arch != "dual" or args.fusion != "multi"):
+        ap.error("--o3 基于 O2a：需要 --arch dual --fusion multi")
 
     torch.manual_seed(args.seed)
     torch.backends.cudnn.benchmark = True
@@ -249,7 +253,7 @@ def main():
                             shuffle=False, num_workers=args.workers)
         model = build_model(args.arch, 1, args.init_filters,
                             [int(v) for v in args.blocks_down.split(",")],
-                            args.merlin_ckpt, args.adabn, hilbert_dims, args.fusion).to(device)
+                            args.merlin_ckpt, args.adabn, hilbert_dims, args.fusion, args.o3).to(device)
         if args.eval_ckpt:
             ck = torch.load(args.eval_ckpt, map_location="cpu")
             model.load_state_dict(ck["model"])
@@ -277,7 +281,7 @@ def main():
 
     model = build_model(args.arch, 1, args.init_filters,
                         [int(v) for v in args.blocks_down.split(",")],
-                        args.merlin_ckpt, args.adabn, hilbert_dims, args.fusion).to(device)
+                        args.merlin_ckpt, args.adabn, hilbert_dims, args.fusion, args.o3).to(device)
     if args.arch == "merlin":
         enc = [p for p in model.encoder.parameters() if p.requires_grad]
         dec = [p for n, p in model.named_parameters()

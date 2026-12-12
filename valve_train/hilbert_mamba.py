@@ -80,12 +80,20 @@ class Hilbert3DMapper:
 
 
 class MambaLayer(nn.Module):
-    """Hilbert 展平 -> LayerNorm -> Bi-Mamba v3 -> 逆展平 + 残差。"""
+    """Hilbert 展平 -> LayerNorm -> Mamba -> 逆展平 + 残差。
+
+    scan="bi"  只走基础 Hilbert 序（O2a 及以前）。
+    scan="tri" 走三个 Hilbert 序：基础、坐标循环旋转 (x,y,z)->(y,z,x)/(z,x,y)；
+               三个序共享同一 Mamba（不增参数），输出取均值。仍是 Hilbert 扫描，
+               只是换了立方体的坐标朝向，不引入 Z-order/Morton。
+    """
 
     def __init__(self, dim, d_state=16, d_conv=4, expand=2,
-                 num_slices=None, hilbertMaps=None):
+                 num_slices=None, hilbertMaps=None, scan="bi"):
         super().__init__()
+        assert scan in ("bi", "tri"), f"scan={scan}"
         self.dim = dim
+        self.scan = scan
         self.norm = nn.LayerNorm(dim)
         self.hilbertMaps = hilbertMaps
         self.forward_indices = {}
@@ -99,16 +107,28 @@ class MambaLayer(nn.Module):
             nslices=num_slices,
         )
 
+    @staticmethod
+    def _rotate(p, r):
+        x, y, z = p
+        return (y, z, x) if r == 1 else (z, x, y)
+
     def _get_indices(self, side, device):
         if side not in self.forward_indices:
             mapping = self.hilbertMaps[side]
-            # 输入 (B,C,D,H,W) 的 view(-1) 展平顺序是 D,H,W -> x 最慢、z 最快
-            p = [x * (side * side) + y * side + z for (x, y, z) in mapping]
-            p = torch.tensor(p, dtype=torch.long, device=device)
-            p_inv = torch.empty_like(p)
-            p_inv[p] = torch.arange(len(p), device=device)
-            self.forward_indices[side] = p
-            self.inverse_indices[side] = p_inv
+            n_scan = 3 if self.scan == "tri" else 1
+            ps, pinvs = [], []
+            for r in range(n_scan):
+                pts = mapping if r == 0 else [self._rotate(p, r) for p in mapping]
+                # 输入 (B,C,D,H,W) 的 view(-1) 展平顺序是 D,H,W -> x 最慢、z 最快
+                p = torch.tensor([x * (side * side) + y * side + z
+                                  for (x, y, z) in pts],
+                                 dtype=torch.long, device=device)
+                p_inv = torch.empty_like(p)
+                p_inv[p] = torch.arange(len(p), device=device)
+                ps.append(p)
+                pinvs.append(p_inv)
+            self.forward_indices[side] = ps
+            self.inverse_indices[side] = pinvs
         return self.forward_indices[side], self.inverse_indices[side]
 
     def forward(self, x):
@@ -116,13 +136,23 @@ class MambaLayer(nn.Module):
         side = x.shape[-1]
         assert c == self.dim and x.shape[2] == x.shape[3] == side, \
             f"MambaLayer 需要立方体输入，得到 {tuple(x.shape)}"
-        p, p_inv = self._get_indices(side, x.device)
+        ps, pinvs = self._get_indices(side, x.device)
 
         x_flat = x.view(b, c, -1)
-        seq = x_flat[:, :, p].transpose(-1, -2)          # (B,L,C)
-        out = self.mamba(self.norm(seq))
-        out = out.transpose(-1, -2)[:, :, p_inv]         # (B,C,L)
-        return out.view(b, c, side, side, side) + x
+        outs = []
+        for p, p_inv in zip(ps, pinvs):
+            seq = x_flat[:, :, p].transpose(-1, -2)      # (B,L,C)
+            out = self.mamba(self.norm(seq))
+            out = out.transpose(-1, -2)[:, :, p_inv]     # (B,C,L)
+            outs.append(out.view(b, c, side, side, side))
+        return torch.stack(outs).mean(0) + x
+
+
+def _fue(x):
+    """Feature-level Uncertainty Estimation（SegMamba）：低不确定区域加权。"""
+    p = torch.sigmoid(x.mean(dim=1, keepdim=True))
+    u = -(p * torch.log(p.clamp_min(1e-6)))
+    return x * (2.0 - u)
 
 
 class MlpChannel(nn.Module):
@@ -165,9 +195,10 @@ class GSC(nn.Module):
 
 class MambaEncoder(nn.Module):
     def __init__(self, in_chans=1, depths=(2, 2, 2, 2), dims=(16, 32, 64, 128),
-                 hilbertMaps=None):
+                 hilbertMaps=None, scan="bi", fue=False):
         super().__init__()
         self.hilbertMaps = hilbertMaps
+        self.fue = fue
         self.downsample_layers = nn.ModuleList()
         self.downsample_layers.append(
             nn.Sequential(nn.Conv3d(in_chans, dims[0], kernel_size=7, stride=2,
@@ -185,7 +216,7 @@ class MambaEncoder(nn.Module):
             self.gscs.append(GSC(dims[i]))
             self.stages.append(nn.Sequential(*[
                 MambaLayer(dim=dims[i], num_slices=num_slices_list[i],
-                           hilbertMaps=hilbertMaps)
+                           hilbertMaps=hilbertMaps, scan=scan)
                 for _ in range(depths[i])]))
 
         self.out_indices = (0, 1, 2, 3)
@@ -202,7 +233,10 @@ class MambaEncoder(nn.Module):
             x = self.stages[i](x)
             if i in self.out_indices:
                 x_out = getattr(self, f"norm{i}")(x)
-                outs.append(self.mlps[i](x_out))
+                x_out = self.mlps[i](x_out)
+                if self.fue:
+                    x_out = _fue(x_out)
+                outs.append(x_out)
         return tuple(outs)
 
 
@@ -214,12 +248,13 @@ class HilbertBranch(nn.Module):
     """
 
     def __init__(self, in_chans=1, dims=(16, 32, 64, 128), depths=(2, 2, 2, 2),
-                 size=128):
+                 size=128, scan="bi", fue=False):
         super().__init__()
         self.size = int(size)
         maps = Hilbert3DMapper(sides=(64, 32, 16, 8)).hilbert3dMaps
         self.encoder = MambaEncoder(in_chans, depths=tuple(depths),
-                                    dims=tuple(dims), hilbertMaps=maps)
+                                    dims=tuple(dims), hilbertMaps=maps,
+                                    scan=scan, fue=fue)
         self.out_dim = dims[-1]
 
     def forward_all(self, x):
@@ -314,16 +349,21 @@ def demo():
     p_inv[p] = torch.arange(64)
     y = torch.arange(64, dtype=torch.float)
     assert torch.equal(y[p][p_inv], y)
+    for r in (1, 2):                                   # 三向扫描的两个旋转序仍是双射
+        pr = [MambaLayer._rotate(q, r) for q in pts]
+        assert len(set(pr)) == 64
+        q = torch.tensor([x * side * side + y * side + z for x, y, z in pr])
+        assert torch.equal(q.sort().values, torch.arange(64))
     print("hilbert_mamba.demo ok")
 
     if torch.cuda.is_available():
         try:
-            m = HilbertBranch(dims=(8, 16, 32, 64)).cuda()
+            m = HilbertBranch(dims=(8, 16, 32, 64), scan="tri", fue=True).cuda()
             v = torch.randn(1, 1, 128, 128, 128, device="cuda")
             out = m(v)
             assert out.shape == (1, m.out_dim, 8, 8, 8), out.shape
             out.mean().backward()
-            print("hilbert_mamba.demo cuda forward/backward ok")
+            print("hilbert_mamba.demo cuda forward/backward ok (tri + FUE)")
         except Exception as e:                            # noqa: BLE001
             print(f"hilbert_mamba.demo cuda skipped: {e}")
 

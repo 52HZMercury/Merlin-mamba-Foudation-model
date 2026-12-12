@@ -123,20 +123,24 @@ class MerlinUNet(nn.Module):
 
     def __init__(self, out_channels=5, widths=(256, 128, 64, 32, 16), ckpt=None,
                  adabn=False, dual=False, scratch=False,
-                 hilbert_dims=(16, 32, 64, 128), fusion="bottleneck"):
+                 hilbert_dims=(16, 32, 64, 128), fusion="bottleneck", o3=False):
         super().__init__()
         assert len(widths) == 5
         self.adabn = adabn
         self.dual = dual
         self.scratch = scratch
         self.fusion = fusion
+        self.o3 = o3
+        assert not o3 or (dual and fusion == "multi"), \
+            "O3 基于 O2a：需要 dual=True 且 fusion='multi'"
         self.encoder = build_encoder(ckpt, scratch=scratch)
         self.proj = nn.Conv3d(2048, widths[0], 1)
         dec = tuple(widths[1:]) + (widths[-1],)      # 5 级输出通道：128/64/32/16/16
         if dual:
             # HilbertMamba 只在 dual 路径 import；E0/E2 不需要 mamba_ssm
             from valve_train.hilbert_mamba import HilbertBranch
-            self.hilbert = HilbertBranch(dims=hilbert_dims)
+            self.hilbert = HilbertBranch(dims=hilbert_dims,
+                                         scan="tri" if o3 else "bi", fue=o3)
             if fusion == "multi":
                 d0, d1, d2, d3 = hilbert_dims
                 # bottleneck + 三个中间级：7×7×10 / 14×14×20 / 28×28×40 / 56×56×80
