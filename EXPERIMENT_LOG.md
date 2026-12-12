@@ -851,7 +851,7 @@ E3-O1-HSS（Hilbert-only，容量 vs 融合对照），以及所有 Hilbert-only
 | P0 | **E3-O1** | Hilbert dims 16/32/64/128 → 48/96/192/384（dual + SimSiam） | 排除"容量不足" | 低（改配置 + 解码器） |
 | P1 | **E3-O2a** ✅ | 当前 dims 16/32/64/128 + 多尺度 gated 融合：Hilbert 64/32/16/8 四级特征注入 Merlin 对应 skip | 隔离"融合"效应（同 E3-SS 编码器）；结果 **2.78 ± 0.06** | 中 |
 | P1 | **E3-O2b** ✅ | O1 dims 48/96/192/384 + 多尺度 gated 融合 | 检验融合能否救大分支（同 O1 编码器）；结果 **2.82 ± 0.11** | 中 |
-| P2 | **E3-O3** | 完整 SegMamba 风格分支：**Hilbert 三向扫描** + GSC + FUE + 768 维 decoder | 架构对齐官方 | 中高 |
+| P2 | **E3-O3** | **基于 O2a**，只改 Hilbert 分支内部：**Hilbert 三向扫描** + FUE（GSC 调整） | 隔离"分支结构"效应 | 中高 |
 | P2 | **E3-O4** | Mamba-2 + 少量 attention（约 6:1）或 H-Mamba 混合块 | 面向更大预训练 | 高 |
 | P3 | **E3-O5** | **Hilbert 扫描改进（仅 Hilbert）**：单向/三向/多向 Hilbert、多尺度 Hilbert、序列位置编码；**不换其他曲线** | 挖 Hilbert 扫描增益 | 低 |
 | P3 | E3-O6 | 目标/初始化：Hilbert 分支更长 SSL、JEPA/MAE、或 2D 基础模型初始化 | 提升迁移 | 中 |
@@ -876,6 +876,12 @@ multi-scale fusion 是新的**解码器侧**模块，先在 420 下游 GT 上训
 
 **建议顺序**：O1（✅）→ O2a（✅ 2.78）→ O2b（✅ 2.82）→ **O3（下一步）**。
 O2 的结果说明融合本身不够：O2b 虽比 O1 好 0.21，但仍不如 O2a，也不如单分支 2.67。
+
+**O3 的基线（2026-12-12 定）**：以 **O2a** 为底——dual、Hilbert dims **16/32/64/128**、
+multi-scale gated 融合、E3-SS 编码器全部保留；**只替换 Hilbert 分支内部**
+（Bi-Mamba v3 双向 → 三向 Hilbert 扫描，补 FUE / 调整 GSC），Merlin 编码器与解码器不动。
+不切到 48/96/192/384（O2b 已证明加宽 + 融合 2.82 不如 O2a 2.78）。
+SegMamba 的 768 维 decoder 属于 Hilbert-only 分支，不在 dual 的 O3 范围内；若后续做 E3-H 再单独评估。
 所有消融（E3-O1-MIM、E3-O1-HSS、融合预训练）**等最优架构确定后再做**。
 不要一次全上；每步只改一个因素，保持同折、同 recipe、同 420 例。
 
