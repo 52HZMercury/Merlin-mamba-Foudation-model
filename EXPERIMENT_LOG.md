@@ -544,7 +544,8 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-11 | O2a impl | `--fusion multi`；O2a/O2b 各 1 iter | O2a 126.97M（fusion 0.175M）；O2b 140.97M（fusion 0.349M）；loss 0.9160 / 0.9170 | 代码就绪 |
 | 2026-12-11/12 | O2a 下游 | dual + E3-SS 编码器 + multi 融合，landmark 3 折 | 2.819 / 2.805 / 2.707 → **2.78 ± 0.06 mm**；SDR@5 0.918；11.1 h | 完成；未超 E3-SS 2.67 |
 | 2026-12-11/12 | O2b 下游 | dual + O1 编码器 + multi 融合，landmark 3 折 | 2.831 / 2.920 / 2.700 → **2.82 ± 0.11 mm**；SDR@5 0.914；10.9 h（与 O2a 并发） | 完成；比 O1 好 0.21，仍未达 2.80 |
-| 2026-12-12 | O3 impl | `--o3`：三向 Hilbert 序 + FUE，基于 O2a | 126.97M（与 O2a 同）；E3-SS ckpt strict 回载 ok；1 epoch loss 0.9150，49.9 s；`logs/20261212_092825` | 代码就绪，待 1 折筛选 |
+| 2026-12-12 | O3 impl | `--o3`：三向 Hilbert 序 + FUE，基于 O2a | 126.97M（与 O2a 同）；E3-SS ckpt strict 回载 ok；1 epoch loss 0.9150，49.9 s；`logs/20261212_092825` | 代码就绪 |
+| 2026-12-12 | O3 fold 0 | dual + multi + 三向 Hilbert + FUE，O3 全量 | `logs/20261212_093244` 起跑，126.97M | 运行中（1 折筛选） |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
@@ -890,7 +891,7 @@ SegMamba 的 768 维 decoder 属于 Hilbert-only 分支，不在 dual 的 O3 范
 （参数不变），输出取均值；FUE 按 SegMamba 公式 `z·(2−u), u=−p log p, p=σ(mean_c z)`
 作用于四级 Hilbert skip。O3 实测 **126.97 M（与 O2a 完全一致）**，E3-SS `encoder_dual.pth`
 可 **strict 回载**；全模型 1 epoch smoke：loss 0.9150、49.9 s/epoch（O2a 42.2 s），
-`logs/20261212_092825`。下一步 1 折筛选。
+`logs/20261212_092825`。fold 0 筛选已于 2026-12-12 09:32 起跑（`logs/20261212_093244`）。
 不要一次全上；每步只改一个因素，保持同折、同 recipe、同 420 例。
 
 ### 13.5 预算与成功标准
@@ -903,8 +904,8 @@ SegMamba 的 768 维 decoder 属于 Hilbert-only 分支，不在 dual 的 O3 范
   目标 ≤2.80 **未达成**（差 0.02），但三折均优于 O1（−0.21）。
 - **O2 小结**：多尺度融合对大 Hilbert 分支有稳定增益，但不足以超过 Merlin 单分支 2.67；
   继续加宽/加融合收益递减 → 转 **O3 改 Hilbert 分支结构**。
-- O3（三向 Hilbert + FUE，基于 O2a）：✅ 代码就绪；smoke 49.9 s/epoch（O2a 42.2 s），
-  预计 1 折 **2.5–3 h**、3 折 **8–9 h**。先跑 fold 0 筛选，优于 O2a 再补 3 折。
+- O3（三向 Hilbert + FUE，基于 O2a）：▶ fold 0 运行中（`logs/20261212_093244`）；
+  smoke 49.9 s/epoch（O2a 42.2 s），预计 1 折 **2.5–3 h**。优于 O2a 再补 3 折。
 - O4：预计 10–20 h，先做 1 折筛选再补 3 折。
 - 成功标准：
   - O2a 相对 E3-SS **2.67**（同编码器，只改融合）均值 ≤2.55 或配对 p<0.05；→ ❌ 2.78
