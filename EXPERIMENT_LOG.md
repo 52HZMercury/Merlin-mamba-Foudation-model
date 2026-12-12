@@ -554,6 +554,8 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-12 | O3 impl | `--o3`：三向 Hilbert 序 + FUE，基于 O2a | 126.97M（与 O2a 同）；E3-SS ckpt strict 回载 ok；1 epoch loss 0.9150，49.9 s；`logs/20261212_092825` | 代码就绪 |
 | 2026-12-12 | O3 fold 0 | dual + multi + 三向 Hilbert + FUE，O3 全量 | **2.741 mm** @ep129（早停 179）；SDR@2/5/10 0.441/0.921/0.987；2.5 h；`logs/20261212_093244` | 完成；单折未达 2.70，但 3 折均值 2.64 |
 | 2026-12-12 | O3 fold 1/2 | 同 fold 0 | 2.673 / 2.508 → **3 折 2.64 ± 0.12 mm**；SDR@5 0.924；总 6.9 h | 完成；三折均值最低，但仅比 E3-SS 好 0.03 |
+| 2026-12-12 | O4a impl | `--o4`：O3 + 16³ 轻量 attention | 127.27M（+0.30M）；smoke loss 0.9149，50.1 s；`logs/20261212_222134` | 代码就绪 |
+| 2026-12-12 | O4a fold 0 | dual + multi + O3 + attention，全量 | `logs/20261212_222300` 起跑 | 运行中（1 折筛选） |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
@@ -884,7 +886,8 @@ E3-O1-HSS（Hilbert-only，容量 vs 融合对照），以及所有 Hilbert-only
 | P1 | **E3-O2a** ✅ | 当前 dims 16/32/64/128 + 多尺度 gated 融合：Hilbert 64/32/16/8 四级特征注入 Merlin 对应 skip | 隔离"融合"效应（同 E3-SS 编码器）；结果 **2.78 ± 0.06** | 中 |
 | P1 | **E3-O2b** ✅ | O1 dims 48/96/192/384 + 多尺度 gated 融合 | 检验融合能否救大分支（同 O1 编码器）；结果 **2.82 ± 0.11** | 中 |
 | P2 | **E3-O3** ✅ | **基于 O2a**，只改 Hilbert 分支内部：**Hilbert 三向扫描** + FUE（GSC 调整） | 隔离"分支结构"效应；结果 **2.64 ± 0.12** | 中高 |
-| P2 | **E3-O4** | Mamba-2 + 少量 attention（约 6:1）或 H-Mamba 混合块 | 面向更大预训练 | 高 |
+| P2 | **E3-O4a** ✅ | **在 O3 上**加 16³ 轻量 attention（6 个 Mamba 层后 1 个，约 6:1） | 验证块级 attention | 低 |
+| P2 | **E3-O4b** | 用 **Mamba-2** 替换 Bi-Mamba v3（新 env `mamba-merlin2`） | 面向更大预训练 | 高 |
 | P3 | **E3-O5** | **Hilbert 扫描改进（仅 Hilbert）**：单向/三向/多向 Hilbert、多尺度 Hilbert、序列位置编码；**不换其他曲线** | 挖 Hilbert 扫描增益 | 低 |
 | P3 | E3-O6 | 目标/初始化：Hilbert 分支更长 SSL、JEPA/MAE、或 2D 基础模型初始化 | 提升迁移 | 中 |
 
@@ -925,6 +928,14 @@ SegMamba 的 768 维 decoder 属于 Hilbert-only 分支，不在 dual 的 O3 范
 `logs/20261212_093244` / `20261212_135923` / `20261212_160825`；总 6.9 h）。
 相对 O2a（2.78）三折全部改善，mean −0.14；相对 E3-SS（2.67）mean −0.03，fold 2 略差，优势不显著。
 实时 stdout 写仓库根目录 `out.log`，每折结束复制到 run 目录 `stdout.log`。
+
+**O4a 实现状态（2026-12-12）**：`--o4` = O3 + `HilbertAttention`，在 stage2（16³，4096 token）
+之后插 1 个 4-head full attention + MLP；`out_proj` 与 MLP 末层零初始化，训练起点严格等于 O3。
+参数 **127.27 M（+0.30 M）**；E3-SS ckpt 部分加载（仅 `encoder.token_attn.*` 13 个参数随机初始化）。
+smoke：loss 0.9149、50.1 s/epoch（O3 49.9 s），`logs/20261212_222134`。
+fold 0 筛选已于 22:23 起跑（`logs/20261212_222300`）。
+**O4b（Mamba-2）**：已克隆新 env `mamba-merlin2`；官方 `mamba-ssm 2.3.2` 正在编译，
+`causal-conv1d` 预编译 wheel 下载失败，待用 `CAUSAL_CONV1D_FORCE_BUILD=TRUE` 重编。
 不要一次全上；每步只改一个因素，保持同折、同 recipe、同 420 例。
 
 ### 13.5 预算与成功标准
@@ -940,12 +951,15 @@ SegMamba 的 768 维 decoder 属于 Hilbert-only 分支，不在 dual 的 O3 范
 - O3（三向 Hilbert + FUE，基于 O2a）：✅ **2.64 ± 0.12 / 0.924**（2.741 / 2.673 / 2.508；6.9 h）。
   比 O2a 2.78 三折全部改善（−0.14）；比 E3-SS 2.67 好 0.03，但 fold 2 略差，**优势不显著**。
   O3 的成功标准（相对 O2a fold0 ≤2.70）单折未达，但 3 折均值改善明确。
-- O4：预计 10–20 h，先做 1 折筛选再补 3 折。
+- **O4a**（O3 + 16³ attention）：▶ fold 0 运行中（`logs/20261212_222300`）；smoke 50.1 s/epoch，
+  预计 2.5–3 h/折，先 1 折筛选再补 2 折。
+- **O4b**（Mamba-2）：环境 `mamba-merlin2` 编译中；成功后再做，预计 10–20 h。
 - 成功标准：
   - O2a 相对 E3-SS **2.67**（同编码器，只改融合）均值 ≤2.55 或配对 p<0.05；→ ❌ 2.78
   - O2b 相对 O1 **3.03**（同编码器，只改融合）均值 ≤2.80 或配对 p<0.05；→ ❌ 2.82（但三折均改善）
   - O3 相对 O2a **2.78**（同编码器、同融合，只改 Hilbert 分支）3 折均值 2.64，三折全部改善 ✅；
     相对 E3-SS 2.67 仅好 0.03，fold 2 略差，未达显著；
+  - O4a 相对 O3 **2.64**（同 O3 骨架，只加 attention）3 折均值 ≤2.55 或三折稳定改善；
   - 分割 E4 不退化（root ≥0.948 / calc ≥0.687）。
 - Hilbert-only / SimMIM 对照暂不设成功标准，等最优架构后再补。
 

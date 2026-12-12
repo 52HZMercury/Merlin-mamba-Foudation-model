@@ -155,6 +155,39 @@ def _fue(x):
     return x * (2.0 - u)
 
 
+class HilbertAttention(nn.Module):
+    """16³ stage 的轻量全局 attention（O4）。
+
+    只在 16³（4096 token）上做 full attention，64³/32³ 仍走 Mamba；
+    6 个 Mamba 层之后插 1 个 attention 块，比例约 6:1。
+    out_proj / MLP 末层零初始化：训练起点严格等于 O3。
+    """
+
+    def __init__(self, dim, heads=4, mlp_ratio=2, side=16):
+        super().__init__()
+        self.norm1 = nn.LayerNorm(dim)
+        self.attn = nn.MultiheadAttention(dim, heads, batch_first=True)
+        self.norm2 = nn.LayerNorm(dim)
+        self.mlp = nn.Sequential(
+            nn.Linear(dim, dim * mlp_ratio), nn.GELU(),
+            nn.Linear(dim * mlp_ratio, dim))
+        self.pos = nn.Parameter(torch.zeros(1, side ** 3, dim))
+        nn.init.trunc_normal_(self.pos, std=0.02)
+        nn.init.zeros_(self.attn.out_proj.weight)
+        nn.init.zeros_(self.attn.out_proj.bias)
+        nn.init.zeros_(self.mlp[2].weight)
+        nn.init.zeros_(self.mlp[2].bias)
+
+    def forward(self, x):
+        b, c = x.shape[:2]
+        t = x.flatten(2).transpose(1, 2)                 # (B, L, C)
+        t = t + self.pos[:, :t.shape[1]]
+        a = self.norm1(t)
+        t = t + self.attn(a, a, a, need_weights=False)[0]
+        t = t + self.mlp(self.norm2(t))
+        return t.transpose(1, 2).reshape(b, c, *x.shape[2:])
+
+
 class MlpChannel(nn.Module):
     def __init__(self, hidden_size, mlp_dim):
         super().__init__()
@@ -195,10 +228,11 @@ class GSC(nn.Module):
 
 class MambaEncoder(nn.Module):
     def __init__(self, in_chans=1, depths=(2, 2, 2, 2), dims=(16, 32, 64, 128),
-                 hilbertMaps=None, scan="bi", fue=False):
+                 hilbertMaps=None, scan="bi", fue=False, attn=False):
         super().__init__()
         self.hilbertMaps = hilbertMaps
         self.fue = fue
+        self.token_attn = HilbertAttention(dims[2]) if attn else None
         self.downsample_layers = nn.ModuleList()
         self.downsample_layers.append(
             nn.Sequential(nn.Conv3d(in_chans, dims[0], kernel_size=7, stride=2,
@@ -231,6 +265,8 @@ class MambaEncoder(nn.Module):
             x = self.downsample_layers[i](x)
             x = self.gscs[i](x)
             x = self.stages[i](x)
+            if self.token_attn is not None and i == 2:
+                x = self.token_attn(x)
             if i in self.out_indices:
                 x_out = getattr(self, f"norm{i}")(x)
                 x_out = self.mlps[i](x_out)
@@ -248,13 +284,13 @@ class HilbertBranch(nn.Module):
     """
 
     def __init__(self, in_chans=1, dims=(16, 32, 64, 128), depths=(2, 2, 2, 2),
-                 size=128, scan="bi", fue=False):
+                 size=128, scan="bi", fue=False, attn=False):
         super().__init__()
         self.size = int(size)
         maps = Hilbert3DMapper(sides=(64, 32, 16, 8)).hilbert3dMaps
         self.encoder = MambaEncoder(in_chans, depths=tuple(depths),
                                     dims=tuple(dims), hilbertMaps=maps,
-                                    scan=scan, fue=fue)
+                                    scan=scan, fue=fue, attn=attn)
         self.out_dim = dims[-1]
 
     def forward_all(self, x):
@@ -358,12 +394,13 @@ def demo():
 
     if torch.cuda.is_available():
         try:
-            m = HilbertBranch(dims=(8, 16, 32, 64), scan="tri", fue=True).cuda()
+            m = HilbertBranch(dims=(8, 16, 32, 64), scan="tri", fue=True,
+                              attn=True).cuda()
             v = torch.randn(1, 1, 128, 128, 128, device="cuda")
             out = m(v)
             assert out.shape == (1, m.out_dim, 8, 8, 8), out.shape
             out.mean().backward()
-            print("hilbert_mamba.demo cuda forward/backward ok (tri + FUE)")
+            print("hilbert_mamba.demo cuda forward/backward ok (tri + FUE + attn)")
         except Exception as e:                            # noqa: BLE001
             print(f"hilbert_mamba.demo cuda skipped: {e}")
 
