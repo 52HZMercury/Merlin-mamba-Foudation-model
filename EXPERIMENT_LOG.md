@@ -926,6 +926,11 @@ E3-O1-HSS（Hilbert-only，容量 vs 融合对照），以及所有 Hilbert-only
 | P2 | **E3-O4b** ✅ | 用 **Mamba-2** 替换 Bi-Mamba v3（新 env `mamba-merlin2`） | 结果 **2.837**（fold0，比 O3 差 0.10）→ 负 | 高 |
 | P3 | **E3-O5** ✅ | **Hilbert 扫描改进（仅 Hilbert）**：六向 Hilbert + 可学习扫描权重 | 结果 **2.846**（fold0，比 O3 差 0.105）→ 负 | 低 |
 | P3 | **E3-O6** ▶ | **O3 架构 + SimSiam 继续预训练**（目标/初始化路线） | 提升迁移；SSL 运行中 | 中 |
+| P0 | **E3-O7-Loss** | O3 + soft-argmax 坐标 L1 + distance-weighted EMD 正则 | 对齐 MRE、改善 heatmap 不重叠时的梯度 | 低（1 折 2.5 h） |
+| P1 | **E3-O7-Refine** | O3 粗点 → 每点 ROI patch（64³/96³，1.0–1.5 mm）→ 小 refiner | 主动脉瓣文献主流；重点救 RCA/LCA | 中高（3–5 h） |
+| P1 | **E3-O7-Graph** | 5 点 GNN/MLP refiner + 距离/角度解剖先验 | 修正解剖离群点，尤其 RCA | 低（<1 h） |
+| P2 | **E3-O7-HilbertROI** | ROI-guided Hilbert token 选择（AAMamba 路线） | 用 ROI/token 选择替代“更多扫描方向” | 高 |
+| P3 | **E3-O7-SSL-DINO** | DINO-style multi-crop / JEPA（O6 无效时） | 文献支持 DINO > MAE，但算力高 | 很高 |
 
 **O2 与 O1 的关系**：代码复用 O1 的 `--hilbert-dims` / 自适应解码器，但实验**不要求**建立在 O1 权重上。
 O2a 用当前 dims + E3-SS 编码器（只改融合，隔离融合效应）；O2b 用 O1 dims + O1 编码器
@@ -945,7 +950,8 @@ multi-scale fusion 是新的**解码器侧**模块，先在 420 下游 GT 上训
 只变融合——这是为了干净隔离"融合"本身。注意 SimSiam 当前 SSL 特征不经过 fusion，不能直接预训练融合；
 要预训练融合应走 SimMIM（重建走解码器），本轮不做。
 
-**建议顺序**：O1（✅）→ O2a（✅ 2.78）→ O2b（✅ 2.82）→ O3（✅ 2.64）→ **O4（下一步）**。
+**建议顺序**：O1（✅）→ O2a（✅）→ O2b（✅）→ O3（✅ 2.64）→ O4a/O4b/O5（✅ 均负）→
+O6（▶ SSL）→ **O7-Loss → O7-Refine → O7-Graph → O7-HilbertROI**（见 §13.7）。
 O2 的结果说明融合本身不够：O2b 虽比 O1 好 0.21，但仍不如 O2a，也不如单分支 2.67。
 
 **O3 的基线（2026-12-12 定）**：以 **O2a** 为底——dual、Hilbert dims **16/32/64/128**、
@@ -1021,6 +1027,9 @@ driver 随后自动跑 fold 0/1/2（`logs/o6_driver.log`）。预计 SSL 4–5 h
 - **O5 小结**：三向（O3）优于六向（O5）；继续增加 Hilbert 朝向没有收益，O5 路线停止。
 - **O6**（O3 + SimSiam 继续预训练）：▶ SSL 运行中（`logs/20261213_213847`，21:38 起跑），
   100 ep × 100 iter，预计 4–5 h；随后自动跑下游 3 折（约 7 h），总约 11–12 h。
+- **O7 路线（文献调研后，详见 §13.7）**：O7-Loss（1 折 2.5 h）→ O7-Refine（3–5 h）→
+  O7-Graph（<1 h）→ O7-HilbertROI（高成本，后置）。成功线：Loss/Graph fold0 ≤2.65、
+  Refine fold0 ≤2.60 且 RCA ≤2.5，再补 3 折；否则停止该路线。
 - 成功标准：
   - O2a 相对 E3-SS **2.67**（同编码器，只改融合）均值 ≤2.55 或配对 p<0.05；→ ❌ 2.78
   - O2b 相对 O1 **3.03**（同编码器，只改融合）均值 ≤2.80 或配对 p<0.05；→ ❌ 2.82（但三折均改善）
@@ -1048,8 +1057,84 @@ driver 随后自动跑 fold 0/1/2（`logs/o6_driver.log`）。预计 SSL 4–5 h
 1. O1 **只跑 SimSiam**；SimMIM 对照（E3-O1-MIM）等最优架构确定后再做。
 2. O2 的融合用 gated 1×1 还是 cross-attention？默认 gated 1×1；cross-attention 作为 O2c。
 3. 是否接受 dual 参数从 126.8M 增到 ~141M？本轮只跑 dual；Hilbert-only（O1-HSS）延后。
-4. O3 已完成（2.64）；O4a/O4b/O5 均负（3.765 / 2.837 / 2.846）→ 优化路线暂停，下一步转 E4 分割或 O6。
+4. O3 已完成（2.64）；O4a/O4b/O5 均负（3.765 / 2.837 / 2.846）→ O6 SSL 运行中；
+   之后按 §13.7 做 O7-Loss → O7-Refine → O7-Graph → O7-HilbertROI，不再改扫描方向/Mamba 块。
 5. 消融时机：E3-O1-MIM / E3-O1-HSS / Hilbert-only / 扫描消融等**最优架构确定后**再统一补。
+
+### 13.7 文献调研与 O7 方案（2026-12-13）
+
+O4/O5 负结果后，**停止继续改扫描方向/Mamba 块**。调研 3D landmark、TAVI 主动脉瓣、
+Mamba 扫描和 3D CT SSL 后，收敛为四条可执行路线。核心判断：
+
+1. **扫描方向不是瓶颈**：2025 Pattern Recognition 的 Mamba 扫描系统研究发现，简单扫描往往够用，
+   Tri-scan 只在困难案例更好；我们的 O5 六向也负。AAMamba 的增量在 **ROI-guided token 选择**，
+   不是更多朝向。
+2. **主动脉瓣的瓶颈在 RCA/LCA 局部细节**：TAVI-PREP 报告 RCA 高度误差最大；FORSSMANN、
+   下颌骨 CT、3D 头影测量都用两阶段粗到细，3D landmark 可到 1.4 mm。
+3. **训练目标与 MRE 错位**：当前只监督 heatmap；EMD 正则在 3D landmark 上 1.77 vs SSE 2.30；
+   soft-argmax + 坐标损失可以直接优化 mm 误差。
+4. **5 点解剖关系可做轻量 graph refiner**：胸片 structural GNN、主动脉瓣 GNN 都有证据。
+
+#### O7-Loss：soft-argmax 坐标 L1 + EMD 正则（P0，最便宜）
+
+- **做法**：O3 不变；训练时在 heatmap 上做局部 soft-argmax（只在 GT 附近窗口，避免全卷
+  softmax 数值问题），把坐标换算到 mm，加 `L1(pred_mm, gt_mm)`；再加 distance-weighted EMD
+  正则（λ≈0.2），保留现有 MSE/Dice/Wing。
+- **依据**：EMD 正则 3D landmark 1.77 ± 1.48 mm，优于 SSE 2.30 / CE 2.35；BrainSignsNET
+  用 3D soft-argmax；landmarker 工具包支持 local soft-argmax。
+- **预期/成本**：0.05–0.2 mm；1 折约 2.5 h。
+- **成功线**：fold0 ≤2.65（O3 fold0 2.741），再补 3 折。
+
+#### O7-Refine：两阶段 ROI refiner（P1，潜力最大）
+
+- **做法**：O3 先出 5 个粗点 → 每点为中心裁 64³/96³ patch → 重采样到 1.0–1.5 mm 各向同性
+  → 共享 3D refiner（landmark embedding）在 patch 内回归单点 heatmap/offset。训练时同时用
+  GT 中心和预测中心裁 patch，桥接训练/推理分布；训练集的初始点用 out-of-fold 预测，避免泄漏。
+- **依据**：下颌骨 CT 两阶段 3D U-Net MAE **1.40 ± 1.04 mm**；口腔颌面 multistage global–local；
+  3D 头影测量 alignment→coarse→fine + Attention Voting；FORSSMANN/TAVI-PREP 都是两阶段，
+  且 RCA 最难。
+- **预期/成本**：0.1–0.3 mm，重点降 RCA；3–5 h。
+- **成功线**：fold0 ≤2.60 且 RCA ≤2.5，再补 3 折。
+
+#### O7-Graph：5 点解剖图 refiner（P1，最轻量）
+
+- **做法**：输入 O3 的 5 个初始坐标 + 两两距离/角度 + 热图峰值置信度，2 层 GNN/MLP 输出
+  坐标 offset；损失为 L1 + 距离/角度一致性。训练样本用 O3 的 out-of-fold 预测。
+- **依据**：胸片 U-Net→soft-argmax→GNN + 对称/顺序先验；MICCAI 2026 主动脉瓣 morphometry GNN。
+- **预期/成本**：0.05–0.1 mm；<1 h（坐标已缓存）。
+- **成功线**：fold0 ≤2.65。
+
+#### O7-HilbertROI：ROI-guided Hilbert token 选择（P2，贴合核心创新）
+
+- **做法**：用 O3 粗热图或主动脉根分割生成 soft ROI；只对 ROI 内的 token 做 Hilbert 展平/
+  扫描（或先把 ROI 裁成 64³ 再走 Hilbert），减少背景 token 对序列的稀释。仍是 Hilbert 扫描，
+  不引入 Z-order/Morton。
+- **依据**：AAMamba “Not All Voxels Deserve Equal Tokens”：ROI-guided bidirectional Hilbert
+  scanning，BraTS 84.2% Dice、5.7M 参数，去掉 Hilbert ordering 会掉点；Mamba 扫描研究也说明
+  简单扫描够用，**token 选择比朝向数量更关键**。
+- **预期/成本**：未知，可能 0.05–0.2 mm；工程量大（ROI 生成 + 变长序列 + 训练）。
+- **前置条件**：O7-Refine 证明“ROI/局部细节”确实是瓶颈，再做。
+
+#### O7-SSL-DINO：DINO/JEPA（P3，O6 无效再考虑）
+
+- **依据**：FM-HCT（36 万例头颈 CT）直接对比 DINO vs MAE，DINO 在所有下游任务更好；
+  SPECTRE 也是 DINO 风格 + SigLIP；3DINO 提供通用 3D SSL。反面证据是 UniSeg-CT 认为 MAE
+  更擅长细结构，DINOv2 更擅长全局一致性。
+- **成本**：DINO 约 1 周 / 4×A100-80GB；单卡 96GB 不现实。O6 的 SimSiam 是低成本替代；
+  若 O6 无效，优先做 O7-Loss/Refine，而不是直接上 DINO。
+- **可借的小改动**：LoRA/Adapter 微调 Merlin 编码器（文献显示 PEFT 在 3D 分割上常优于全量
+  微调），但当前 encoder lr 已很低，预期增益小于 O7-Loss/Refine。
+
+#### O7 执行顺序与判定
+
+1. **O7-Loss**（等 O6 释放 GPU）→ fold0 2.5 h；
+2. **O7-Refine** → fold0 3–5 h，重点看 RCA；
+3. **O7-Graph** → 在 O7 初始点上训练，<1 h；
+4. **O7-HilbertROI** → 仅当 Refine 证明 ROI 有效；
+5. **O7-SSL-DINO** → 最后，且需要多卡/长时间预算。
+
+判定统一：先 1 折筛选；O7-Loss/Graph ≤2.65、O7-Refine ≤2.60 才算有信号，再补 3 折；
+否则停止该路线。不要再一次上多个变量。
 
 ### 参考
 
@@ -1062,6 +1147,23 @@ driver 随后自动跑 fold 0/1/2（`logs/o6_driver.log`）。预计 SSL 4–5 h
 - GALR: [IEEE](https://xplorestaging.ieee.org/document/11357217)
 - U-Mamba: [bowang-lab/U-Mamba](https://github.com/bowang-lab/U-Mamba)
 - Swin-UMamba: [JiarunLiu/Swin-UMamba](https://github.com/JiarunLiu/Swin-UMamba)
+
+O7 相关：
+- EMD-Regularized Heatmap Regression (MICCAI 2026 PIPPI): [paper](https://papers.miccai.org/miccai-2026-sat/PIPPI_016.html)
+- BrainSignsNET 3D landmark + soft-argmax: [medRxiv](https://www.medrxiv.org/content/10.1101/2025.07.31.25332457v1.full)
+- landmarker 2D/3D toolkit: [SoftwareX](https://www.sciencedirect.com/science/article/pii/S2352711025001323)
+- Two-stage mandibular landmark (1.40 mm): [CMPB](https://www.sciencedirect.com/science/article/pii/S0169260725005292)
+- Multistage global–local 3D landmark: [IEEE](https://ieeexplore.ieee.org/document/11007031)
+- Attention Voting for 3D Cephalometric Landmarks: [MICCAI 2026](https://papers.miccai.org/miccai-2026-sat/paper/ODIN_006.pdf)
+- Structural Relations for Chest X-Ray Landmarks: [MDPI](https://www.mdpi.com/2079-9292/15/3/589)
+- GNNs for Aortic Valve Morphometry: [MICCAI 2026](https://papers.miccai.org/miccai-2026/paper/5465_paper.pdf)
+- TAVI-PREP (RCA error largest): [JACC](https://www.jacc.org/doi/10.1016/j.jacc.2023.09.395)
+- FORSSMANN two-stage TAVR CT: [PMC](https://pmc.ncbi.nlm.nih.gov/articles/PMC10507199/)
+- AAMamba ROI-guided Hilbert scanning: [OpenReview](https://openreview.net/forum?id=F32Cp3C4j4)
+- Mamba scan analysis (Pattern Recognition 2025): [ScienceDirect](https://www.sciencedirect.com/science/article/abs/pii/S0031320325013640)
+- FM-HCT DINO vs MAE (Nature BME 2026): [Nature](https://www.nature.com/articles/s41551-026-01668-w)
+- SPECTRE 3D CT SSL (CVPR 2026): [CVF](https://openaccess.thecvf.com/content/CVPR2026/html/Claessens_Scaling_Self-Supervised_and_Cross-Modal_Pretraining_for_Volumetric_CT_Transformers_CVPR_2026_paper.html)
+- 3DINO: [npj Digital Medicine](https://www.nature.com/articles/s41746-025-01668-w)
 - Mamba-UNet: [ChrisWangYB/Mamba-UNet](https://github.com/ChrisWangYB/Mamba-UNet)
 - Jamba / Samba / Zamba / Hymba / Mamba-2：2024–2025 的 hybrid SSM-Transformer 工作（Jamba 采用 7:1 Mamba:Attention + MoE；Samba 采用 Mamba + 滑动窗口注意力）。
 
