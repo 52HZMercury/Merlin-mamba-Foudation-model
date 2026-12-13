@@ -4,6 +4,9 @@
 #   SimSiam 对照：bash run_ssl.sh --objective simsiam
 #   O1（恢复 Hilbert 48/96/192/384）：
 #     bash run_ssl.sh --objective simsiam --hilbert-dims 48,96,192,384
+#   O6（O3 架构 + SimSiam 继续预训练）：
+#     bash run_ssl.sh --objective simsiam --o3 \
+#       --merlin-ckpt logs/20261208_235341/encoder_dual.pth
 #   E3-H（Hilbert-only SimMIM）：ARCH=hilbert bash run_ssl.sh
 #   E3-H-SS（Hilbert-only SimSiam）：ARCH=hilbert bash run_ssl.sh --objective simsiam
 #   旧单分支：ARCH=merlin bash run_ssl.sh

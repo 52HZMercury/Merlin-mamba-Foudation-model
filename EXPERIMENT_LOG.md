@@ -572,6 +572,8 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-13 | O4b fold 0 | 同 O4b，全量 | **2.837 mm** @ep69（早停 119）；SDR@5 0.905；1.7 h；`logs/20261213_090828` | 完成；比 O3 fold0 差 0.096，停止补折 |
 | 2026-12-13 | O5 impl | `--o5`：O3 + 六向 Hilbert + 可学习扫描权重 | 126.97M（+48）；E3-SS ckpt 可加载；smoke 61.8 s/epoch；`logs/20261213_165248` | 代码就绪 |
 | 2026-12-13 | O5 fold 0 | 同 O5，全量 | **2.846 mm** @ep69（早停 119）；SDR@5 0.908；2.1 h；`logs/20261213_165419` | 完成；比 O3 fold0 差 0.105，停止补折 |
+| 2026-12-13 | O6 impl | `ssl.py --o3`：O3 架构 + SimSiam 继续预训练 | 1 iter loss 0.0245；ckpt 含 `fuse.0.*`；O3 下游可加载 | 代码就绪 |
+| 2026-12-13 | O6 SSL | dual + O3 + SimSiam，100 ep × 100 iter | `logs/20261213_213847` 起跑（21:38） | 运行中 |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
@@ -923,7 +925,7 @@ E3-O1-HSS（Hilbert-only，容量 vs 融合对照），以及所有 Hilbert-only
 | P2 | **E3-O4a** ✅ | **在 O3 上**加 16³ 轻量 attention（6 个 Mamba 层后 1 个，约 6:1） | 结果 **3.765**（fold0，比 O3 差 1.02）→ 负 | 低 |
 | P2 | **E3-O4b** ✅ | 用 **Mamba-2** 替换 Bi-Mamba v3（新 env `mamba-merlin2`） | 结果 **2.837**（fold0，比 O3 差 0.10）→ 负 | 高 |
 | P3 | **E3-O5** ✅ | **Hilbert 扫描改进（仅 Hilbert）**：六向 Hilbert + 可学习扫描权重 | 结果 **2.846**（fold0，比 O3 差 0.105）→ 负 | 低 |
-| P3 | E3-O6 | 目标/初始化：Hilbert 分支更长 SSL、JEPA/MAE、或 2D 基础模型初始化 | 提升迁移 | 中 |
+| P3 | **E3-O6** ▶ | **O3 架构 + SimSiam 继续预训练**（目标/初始化路线） | 提升迁移；SSL 运行中 | 中 |
 
 **O2 与 O1 的关系**：代码复用 O1 的 `--hilbert-dims` / 自适应解码器，但实验**不要求**建立在 O1 权重上。
 O2a 用当前 dims + E3-SS 编码器（只改融合，隔离融合效应）；O2b 用 O1 dims + O1 编码器
@@ -986,6 +988,13 @@ smoke：loss 0.9150、**61.8 s/epoch**（O3 49.9 s，+24%），`logs/20261213_16
 **fold 0 完成：2.846 mm / SDR@5 0.908**（ep69，早停 119，2.1 h，`logs/20261213_165419`），
 比 O3 fold0 2.741 **差 0.105**；8 层 scan 权重均接近均匀（0.164–0.169），没有选择任何朝向。
 **六向只是稀释三向均值，O5 判负，停止补折。**
+
+**O6 实现状态（2026-12-13）**：`--o6` 暂记为 **O3 架构 + SimSiam 继续预训练**（目标/初始化路线）。
+`ssl.py` 新增 `--o3`：dual 用 O3 三向 Hilbert + FUE + multi 融合；从 E3-SS `encoder_dual.pth`
+继续 100 ep × 100 iter（同 E3-SS 预算），下游仍用 O3 架构加载该 encoder。
+smoke：1 iter loss 0.0245，4.72 s/iter（首 iter 开销）；`fuse.0.*` 已写入 checkpoint；
+O3 下游模型可 strict 加载该 encoder。SSL 已起跑（`logs/20261213_213847`），
+driver 随后自动跑 fold 0/1/2（`logs/o6_driver.log`）。预计 SSL 4–5 h + 下游 7 h。
 不要一次全上；每步只改一个因素，保持同折、同 recipe、同 420 例。
 
 ### 13.5 预算与成功标准
@@ -1010,6 +1019,8 @@ smoke：loss 0.9150、**61.8 s/epoch**（O3 49.9 s，+24%），`logs/20261213_16
 - **O5**（O3 + 六向 Hilbert + 可学习权重）：fold 0 ✅ **2.846 / 0.908**（2.1 h，`logs/20261213_165419`），
   比 O3 fold0 2.741 差 0.105；scan 权重全均匀，六向无增益；**负结果，停止补折**。
 - **O5 小结**：三向（O3）优于六向（O5）；继续增加 Hilbert 朝向没有收益，O5 路线停止。
+- **O6**（O3 + SimSiam 继续预训练）：▶ SSL 运行中（`logs/20261213_213847`，21:38 起跑），
+  100 ep × 100 iter，预计 4–5 h；随后自动跑下游 3 折（约 7 h），总约 11–12 h。
 - 成功标准：
   - O2a 相对 E3-SS **2.67**（同编码器，只改融合）均值 ≤2.55 或配对 p<0.05；→ ❌ 2.78
   - O2b 相对 O1 **3.03**（同编码器，只改融合）均值 ≤2.80 或配对 p<0.05；→ ❌ 2.82（但三折均改善）

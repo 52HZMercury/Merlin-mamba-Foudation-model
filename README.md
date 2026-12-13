@@ -24,6 +24,7 @@
 - ✅ O4b fold 0：**2.837 mm / SDR@5 0.905**（O3 + Mamba-2，比 O3 fold0 差 0.096 → 停止补折）
 - 🛑 O4 路线停止：attention 3.765 / Mamba-2 2.837，均不如 O3 fold0 2.741
 - ✅ O5 fold 0：**2.846 mm / SDR@5 0.908**（六向 Hilbert + 可学习权重，比 O3 fold0 差 0.105 → 负结果，停止补折）
+- ▶ O6 SSL 运行中：O3 架构 + SimSiam 继续预训练（`logs/20261213_213847`），之后自动跑 3 折下游
 - ⏳ E4 分割、E5–E7；优化方案见 EXPERIMENT_LOG §13
 
 完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；
@@ -57,6 +58,7 @@ O3（三向 Hilbert + FUE）3 折 **2.64 ± 0.12 / SDR@5 0.924**，为当前均�
 但仅比单分支 E3-M-SS / E3-SS 的 2.67 好 0.03，fold 2 略差，优势在噪声内。
 O4a（O3 + 16³ attention）3.765、O4b（O3 + Mamba-2）2.837、O5（六向 Hilbert）2.846，
 均不如 O3 fold 0 的 2.741；O4/O5 路线停止。当前最优仍是 **O3 2.64 ± 0.12 / SDR@5 0.924**。
+O6（O3 + SimSiam 继续预训练）SSL 运行中，之后自动跑 3 折下游。
 
 ## 环境
 
@@ -102,6 +104,9 @@ docs/                      归档日志
 bash run_ssl.sh
 # E3-SS 双分支 SimSiam
 bash run_ssl.sh --objective simsiam
+# O6：O3 架构 + SimSiam 继续预训练
+bash run_ssl.sh --objective simsiam --o3 \
+  --merlin-ckpt logs/20261208_235341/encoder_dual.pth
 # E3-H / E3-H-SS（Hilbert-only）
 ARCH=hilbert bash run_ssl.sh
 ARCH=hilbert bash run_ssl.sh --objective simsiam
