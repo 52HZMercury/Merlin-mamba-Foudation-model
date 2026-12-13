@@ -132,7 +132,7 @@ class MerlinUNet(nn.Module):
         self.scratch = scratch
         self.fusion = fusion
         self.o3 = o3 or o4 or o4b
-        self.o4 = o4 or o4b
+        self.o4 = o4
         self.o4b = o4b
         assert not (o3 or o4 or o4b) or (dual and fusion == "multi"), \
             "O3/O4 基于 O2a：需要 dual=True 且 fusion='multi'"
@@ -145,7 +145,7 @@ class MerlinUNet(nn.Module):
             self.hilbert = HilbertBranch(dims=hilbert_dims,
                                          scan="tri" if (o3 or o4 or o4b) else "bi",
                                          fue=(o3 or o4 or o4b),
-                                         attn=(o4 or o4b), mamba2=o4b)
+                                         attn=o4, mamba2=o4b)
             if fusion == "multi":
                 d0, d1, d2, d3 = hilbert_dims
                 # bottleneck + 三个中间级：7×7×10 / 14×14×20 / 28×28×40 / 56×56×80

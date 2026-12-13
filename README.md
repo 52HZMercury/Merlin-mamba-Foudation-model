@@ -20,8 +20,8 @@
 - ✅ O2a 下游 3 折：**2.78 ± 0.06 mm / SDR@5 0.918**（multi 融合 + E3-SS 编码器，11.1 h）
 - ✅ O2b 下游 3 折：**2.82 ± 0.11 mm / SDR@5 0.914**（multi 融合 + O1 编码器，10.9 h）
 - ✅ O3 下游 3 折：**2.64 ± 0.12 mm / SDR@5 0.924**（O2a + 三向 Hilbert + FUE，6.9 h；比 O2a 三折全改善）
-- ▶ O4a fold 0 运行中：O3 + 16³ 轻量 attention（127.3M，smoke 通过），`logs/20261212_222300`
-- 🔧 O4b（Mamba-2）：新 env `mamba-merlin2` 编译中
+- ✅ O4a fold 0：**3.765 mm / SDR@5 0.898**（O3 + 16³ attention，比 O3 差 1.02 → 负结果，停止补折）
+- ▶ O4b fold 0 运行中：O3 + Mamba-2（无 attention，126.9M），`logs/20261213_090828`
 - ⏳ E4 分割、E5–E7；优化方案见 EXPERIMENT_LOG §13
 
 完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；
@@ -53,7 +53,7 @@
 当前 E3 / E3-SS / E3-H / E3-H-SS / O1 / O2a / O2b / O3 均已出结果。
 O3（三向 Hilbert + FUE）3 折 **2.64 ± 0.12 / SDR@5 0.924**，为当前均值最低；
 但仅比单分支 E3-M-SS / E3-SS 的 2.67 好 0.03，fold 2 略差，优势在噪声内。
-O4a（O3 + 16³ attention）fold 0 运行中；O4b（Mamba-2）环境编译中。
+O4a（O3 + 16³ attention）fold 0 为 3.765，明显变差，已停止；O4b（O3 + Mamba-2）fold 0 运行中。
 
 ## 环境
 

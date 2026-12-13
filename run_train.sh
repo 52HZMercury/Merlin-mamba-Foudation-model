@@ -13,7 +13,7 @@
 #   O4a: --o4 --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
 #        （--o4 已隐含 O3 的三向扫描 + FUE；attention 零初始化，起点与 O3 相同）
 #   O4b: PY=$HOME/anaconda3/envs/mamba-merlin2/bin/python bash run_train.sh ... --o4-mamba2
-#        （Mamba2 替换 v3；新块随机初始化，只加载 downsample/GSC/MLP）
+#        （O3 + Mamba2，不加 attention；新块随机初始化，只加载 downsample/GSC/MLP）
 #     （unetr 固定整卷 224×224×160）
 #
 # 每次启动：

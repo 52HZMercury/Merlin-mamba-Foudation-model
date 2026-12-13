@@ -202,7 +202,7 @@ def main():
     ap.add_argument("--o4", action="store_true",
                     help="O4a：O3 + 16³ stage 的轻量 attention")
     ap.add_argument("--o4-mamba2", action="store_true",
-                    help="O4b：O4a 的 Bi-Mamba v3 换成 Mamba2")
+                    help="O4b：O3 的 Bi-Mamba v3 换成 Mamba2，不加 attention")
     ap.add_argument("--enc-lr", type=float, default=1e-5)
     ap.add_argument("--epochs", type=int, default=300)
     ap.add_argument("--batch", type=int, default=2)
