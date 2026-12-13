@@ -889,18 +889,20 @@ E3-O1-HSS（Hilbert-only，容量 vs 融合对照），以及所有 Hilbert-only
 
 ### 13.3 Mamba 混合架构调研（截至 2026-12）
 
-| 方向 / 方法 | 核心 | 对本项目的启示 |
-|---|---|---|
-| **SegMamba**（MICCAI 2024） | TSMamba：GSC + 三向（前向/反向/层间）Mamba；FUE 过滤 skip 不确定性；3D 原生 128³ | 我们的 Hilbert 分支只保留了 GSC + Bi-Mamba；可补 FUE、**在 Hilbert 序列上做三向扫描**，并恢复 768 维 decoder；不替换 Hilbert 曲线 |
-| **U-Mamba**（2024） | CNN 编码器 + Mamba bottleneck 的 U 形混合 | 与 E3 dual 同构；说明 CNN 主干 + Mamba 全局块是稳妥组合 |
-| **Swin-UMamba**（MICCAI 2024） | ImageNet 预训练 Swin + Mamba，强调初始化 | 预训练/初始化是最大杠杆之一；Hilbert 分支目前从零开始 |
-| **Mamba-UNet**（2024） | 纯 Mamba U-Net | 3D 上通常弱于混合模型；与 E3-H 4.83 的现象一致 |
-| **DM-SegNet**（Computers & Graphics 2025） | 多尺度融合 Mamba decoder + 四向空间 Mamba | 直接针对"encoder-decoder 不兼容"；对应我们的多尺度融合缺口 |
-| **HMC-Transducer**（npj Digital Medicine 2026） | 分层 Mamba-CNN + 每级 gated fusion | 每级门控融合 Mamba 全局与 CNN 局部，适合替代当前单点 bottleneck 融合 |
-| **GALR**（2025） | 多尺度 dual-attention Mamba + CNN decoder refinement | 边界细化；对 landmark 的局部精度可能有帮助 |
-| **Hilbert-Mamba / HMCA**（arXiv:2512.24013） | Hilbert 展平 + Mamba + 跨注意力融合 | 验证 Hilbert 扫描路线；HMCA 可借鉴为分支间融合 |
-| **Jamba / Samba / Zamba / Hymba**（2024–2025） | SSM 与 Transformer 按 1:5–1:8 交错 + MoE/SWA | 若做"大模型"预训练，采用 hybrid 比例而非纯 Mamba；3D 上可加少量 attention block |
-| **Rad-JEPA 3D**（arXiv:2607.26196） | H-Mamba（Mamba-2 + GQA）+ JEPA 自监督，12 万 CT | 医学 3D 基础模型的方向：混合扫描 + 潜空间预测，而非仅重建/对比 |
+| 方向 / 方法 | 核心 | 对本项目的启示 | 文献 |
+|---|---|---|---|
+| **SegMamba**（MICCAI 2024） | TSMamba：GSC + 三向（前向/反向/层间）Mamba；FUE 过滤 skip 不确定性；3D 原生 128³ | 我们的 Hilbert 分支只保留了 GSC + Bi-Mamba；可补 FUE、**在 Hilbert 序列上做三向扫描**，并恢复 768 维 decoder；不替换 Hilbert 曲线 | [arXiv:2401.13560](https://arxiv.org/abs/2401.13560) · [code](https://github.com/ge-xing/SegMamba) |
+| **U-Mamba**（2024） | CNN 编码器 + Mamba bottleneck 的 U 形混合 | 与 E3 dual 同构；说明 CNN 主干 + Mamba 全局块是稳妥组合 | [code](https://github.com/bowang-lab/U-Mamba) |
+| **Swin-UMamba**（MICCAI 2024） | ImageNet 预训练 Swin + Mamba，强调初始化 | 预训练/初始化是最大杠杆之一；Hilbert 分支目前从零开始 | [code](https://github.com/JiarunLiu/Swin-UMamba) |
+| **Mamba-UNet**（2024） | 纯 Mamba U-Net | 3D 上通常弱于混合模型；与 E3-H 4.83 的现象一致 | [code](https://github.com/ChrisWangYB/Mamba-UNet) |
+| **DM-SegNet**（Computers & Graphics 2025） | 多尺度融合 Mamba decoder + 四向空间 Mamba | 直接针对"encoder-decoder 不兼容"；对应我们的多尺度融合缺口 | [ScienceDirect](https://www.sciencedirect.com/science/article/abs/pii/S009784932500175X) |
+| **HMC-Transducer**（npj Digital Medicine 2026） | 分层 Mamba-CNN + 每级 gated fusion | 每级门控融合 Mamba 全局与 CNN 局部，适合替代当前单点 bottleneck 融合 | [npj Digital Medicine](https://link.springer.com/article/10.1038/s41746-026-02361-7) |
+| **GALR**（2025） | 多尺度 dual-attention Mamba + CNN decoder refinement | 边界细化；对 landmark 的局部精度可能有帮助 | [IEEE](https://xplorestaging.ieee.org/document/11357217) |
+| **Hilbert-Mamba / HMCA**（arXiv:2512.24013） | Hilbert 展平 + Mamba + 跨注意力融合 | 验证 Hilbert 扫描路线；HMCA 可借鉴为分支间融合 | [arXiv:2512.24013](https://arxiv.org/abs/2512.24013) |
+| **Jamba / Samba / Zamba / Hymba**（2024–2025） | SSM 与 Transformer 按 1:5–1:8 交错 + MoE/SWA | 若做"大模型"预训练，采用 hybrid 比例而非纯 Mamba；3D 上可加少量 attention block | [Jamba](https://arxiv.org/abs/2403.19887) · [Samba](https://arxiv.org/abs/2406.07522) · [Zamba](https://arxiv.org/abs/2405.16712) · [Hymba](https://arxiv.org/abs/2411.13676) |
+| **Rad-JEPA 3D**（arXiv:2607.26196） | H-Mamba（Mamba-2 + GQA）+ JEPA 自监督，12 万 CT | 医学 3D 基础模型的方向：混合扫描 + 潜空间预测，而非仅重建/对比 | [arXiv:2607.26196](https://arxiv.org/abs/2607.26196) |
+
+> §13.3 的文献链接已并入上表；R1–R5 的文献见 §13.7 与文末「参考」。
 
 **调研共识**：
 
