@@ -926,8 +926,14 @@ E3-O1-HSS（Hilbert-only，容量 vs 融合对照），以及所有 Hilbert-only
 | P2 | **E3-O4b** ✅ | 用 **Mamba-2** 替换 Bi-Mamba v3（新 env `mamba-merlin2`） | 结果 **2.837**（fold0，比 O3 差 0.10）→ 负 | 高 |
 | P3 | **E3-O5** ✅ | **Hilbert 扫描改进（仅 Hilbert）**：六向 Hilbert + 可学习扫描权重 | 结果 **2.846**（fold0，比 O3 差 0.105）→ 负 | 低 |
 | P3 | **E3-O6** ▶ | **O3 架构 + SimSiam 继续预训练**（目标/初始化路线） | 提升迁移；SSL 运行中 | 中 |
+| P0 | **E3-O3(O6)-R1** | 基座 + soft-argmax 坐标 L1 + distance-weighted EMD 正则 | 对齐 MRE；文献 1.77 vs SSE 2.30 | 低（1 折 2.5 h） |
+| P1 | **E3-O3(O6)-R2** | 基座粗点 → 每点 ROI patch（64³/96³，1.0–1.5 mm）→ 小 refiner | 主动脉瓣文献主流；重点救 RCA/LCA | 中高（3–5 h） |
+| P1 | **E3-O3(O6)-R3** | 基座 5 点 + 距离/角度 → GNN/MLP refiner | 修正解剖离群点，尤其 RCA | 低（<1 h） |
+| P2 | **E3-O3(O6)-R4** | ROI-guided Hilbert token 选择（AAMamba 路线） | 用 ROI/token 选择替代“更多扫描方向” | 高 |
+| P3 | **E3-O3(O6)-R5** | DINO-style multi-crop / JEPA（O6 无效时） | 文献支持 DINO > MAE，但算力高 | 很高 |
 
-> O6 之后的方法级路线（R1–R4）**不绑定 O3**，见 §13.7；基座取 O3 / O6 中更优者。
+> 编号中的 **O3(O6)** 表示基座二选一：O6 3 折若优于 O3，则用 O6；否则用 O3。
+> 方法细节、文献依据和判定线见 §13.7。
 
 **O2 与 O1 的关系**：代码复用 O1 的 `--hilbert-dims` / 自适应解码器，但实验**不要求**建立在 O1 权重上。
 O2a 用当前 dims + E3-SS 编码器（只改融合，隔离融合效应）；O2b 用 O1 dims + O1 编码器
@@ -948,7 +954,7 @@ multi-scale fusion 是新的**解码器侧**模块，先在 420 下游 GT 上训
 要预训练融合应走 SimMIM（重建走解码器），本轮不做。
 
 **建议顺序**：O1（✅）→ O2a（✅）→ O2b（✅）→ O3（✅ 2.64）→ O4a/O4b/O5（✅ 均负）→
-O6（▶ SSL）→ 选出更优基座 → **R1-Loss → R2-Refine → R3-Graph → R4-HilbertROI**（见 §13.7）。
+O6（▶ SSL）→ 选出更优基座 → **E3-O3(O6)-R1 → R2 → R3 → R4**（见 §13.7）。
 O2 的结果说明融合本身不够：O2b 虽比 O1 好 0.21，但仍不如 O2a，也不如单分支 2.67。
 
 **O3 的基线（2026-12-12 定）**：以 **O2a** 为底——dual、Hilbert dims **16/32/64/128**、
@@ -1024,8 +1030,8 @@ driver 随后自动跑 fold 0/1/2（`logs/o6_driver.log`）。预计 SSL 4–5 h
 - **O5 小结**：三向（O3）优于六向（O5）；继续增加 Hilbert 朝向没有收益，O5 路线停止。
 - **O6**（O3 + SimSiam 继续预训练）：▶ SSL 运行中（`logs/20261213_213847`，21:38 起跑），
   100 ep × 100 iter，预计 4–5 h；随后自动跑下游 3 折（约 7 h），总约 11–12 h。
-- **R1–R4 路线（文献调研后，详见 §13.7；基座 O3/O6 待定）**：R1-Loss（1 折 2.5 h）→
-  R2-Refine（3–5 h）→ R3-Graph（<1 h）→ R4-HilbertROI（高成本，后置）。
+- **E3-O3(O6)-R1–R4（文献调研后，详见 §13.7；基座 O3/O6 待定）**：
+  R1-Loss（1 折 2.5 h）→ R2-Refine（3–5 h）→ R3-Graph（<1 h）→ R4-HilbertROI（高成本，后置）。
   成功线相对当前基座：R1/R3 fold0 −0.05～−0.08 mm、R2 −0.12 mm 且 RCA ≤2.5，再补 3 折。
   **若 O6 3 折优于 O3，则 R1–R4 全部在 O6 上做。**
 - 成功标准：
@@ -1056,14 +1062,15 @@ driver 随后自动跑 fold 0/1/2（`logs/o6_driver.log`）。预计 SSL 4–5 h
 2. O2 的融合用 gated 1×1 还是 cross-attention？默认 gated 1×1；cross-attention 作为 O2c。
 3. 是否接受 dual 参数从 126.8M 增到 ~141M？本轮只跑 dual；Hilbert-only（O1-HSS）延后。
 4. O3 已完成（2.64）；O4a/O4b/O5 均负（3.765 / 2.837 / 2.846）→ O6 SSL 运行中；
-   等 O6 3 折结果后，基座 = O3/O6 中更优者，再按 §13.7 做 R1-Loss → R2-Refine → R3-Graph → R4-HilbertROI。
+   等 O6 3 折结果后，基座 = O3/O6 中更优者，再按 §13.7 做
+   E3-O3(O6)-R1 → R2 → R3 → R4。
    不再改扫描方向/Mamba 块。
 5. 消融时机：E3-O1-MIM / E3-O1-HSS / Hilbert-only / 扫描消融等**最优架构确定后**再统一补。
 
 ### 13.7 文献调研与后续优化路线（基座待定：O3 / O6）
 
 O4/O5 负结果后，**停止继续改扫描方向/Mamba 块**。调研 3D landmark、TAVI 主动脉瓣、
-Mamba 扫描和 3D CT SSL 后，收敛为 R1–R4 四条方法级路线。
+Mamba 扫描和 3D CT SSL 后，收敛为 **E3-O3(O6)-R1–R4** 四条方法级路线（R5 后置）。
 
 > **重要：R1–R4 不绑定 O3。** 先看 O6（O3 + SimSiam 继续预训练）的 3 折结果：
 > - 若 O6 优于 O3，则**后续全部以 O6 为基座**，R1–R4 直接在 O6 上做；
@@ -1081,7 +1088,7 @@ Mamba 扫描和 3D CT SSL 后，收敛为 R1–R4 四条方法级路线。
    soft-argmax + 坐标损失可以直接优化 mm 误差。
 4. **5 点解剖关系可做轻量 graph refiner**：胸片 structural GNN、主动脉瓣 GNN 都有证据。
 
-#### R1-Loss：soft-argmax 坐标 L1 + EMD 正则（P0，最便宜）
+#### E3-O3(O6)-R1：soft-argmax 坐标 L1 + EMD 正则（P0，最便宜）
 
 - **做法**：基座模型不变；训练时在 heatmap 上做局部 soft-argmax（只在 GT 附近窗口，避免全卷
   softmax 数值问题），把坐标换算到 mm，加 `L1(pred_mm, gt_mm)`；再加 distance-weighted EMD
@@ -1091,7 +1098,7 @@ Mamba 扫描和 3D CT SSL 后，收敛为 R1–R4 四条方法级路线。
 - **预期/成本**：0.05–0.2 mm；1 折约 2.5 h。
 - **成功线**：相对当前基座 fold0 至少 −0.08 mm，再补 3 折。
 
-#### R2-Refine：两阶段 ROI refiner（P1，潜力最大）
+#### E3-O3(O6)-R2：两阶段 ROI refiner（P1，潜力最大）
 
 - **做法**：基座模型先出 5 个粗点 → 每点为中心裁 64³/96³ patch → 重采样到 1.0–1.5 mm 各向同性
   → 共享 3D refiner（landmark embedding）在 patch 内回归单点 heatmap/offset。训练时同时用
@@ -1102,7 +1109,7 @@ Mamba 扫描和 3D CT SSL 后，收敛为 R1–R4 四条方法级路线。
 - **预期/成本**：0.1–0.3 mm，重点降 RCA；3–5 h。
 - **成功线**：相对当前基座 fold0 至少 −0.12 mm 且 RCA ≤2.5，再补 3 折。
 
-#### R3-Graph：5 点解剖图 refiner（P1，最轻量）
+#### E3-O3(O6)-R3：5 点解剖图 refiner（P1，最轻量）
 
 - **做法**：输入基座模型的 5 个初始坐标 + 两两距离/角度 + 热图峰值置信度，2 层 GNN/MLP 输出
   坐标 offset；损失为 L1 + 距离/角度一致性。训练样本用基座模型的 out-of-fold 预测。
@@ -1110,7 +1117,7 @@ Mamba 扫描和 3D CT SSL 后，收敛为 R1–R4 四条方法级路线。
 - **预期/成本**：0.05–0.1 mm；<1 h（坐标已缓存）。
 - **成功线**：相对当前基座 fold0 至少 −0.05 mm。
 
-#### R4-HilbertROI：ROI-guided Hilbert token 选择（P2，贴合核心创新）
+#### E3-O3(O6)-R4：ROI-guided Hilbert token 选择（P2，贴合核心创新）
 
 - **做法**：用基座模型粗热图或主动脉根分割生成 soft ROI；只对 ROI 内的 token 做 Hilbert 展平/
   扫描（或先把 ROI 裁成 64³ 再走 Hilbert），减少背景 token 对序列的稀释。仍是 Hilbert 扫描，
@@ -1121,7 +1128,7 @@ Mamba 扫描和 3D CT SSL 后，收敛为 R1–R4 四条方法级路线。
 - **预期/成本**：未知，可能 0.05–0.2 mm；工程量大（ROI 生成 + 变长序列 + 训练）。
 - **前置条件**：R2-Refine 证明“ROI/局部细节”确实是瓶颈，再做。
 
-#### R5-SSL-DINO：DINO/JEPA（P3，O6 无效再考虑）
+#### E3-O3(O6)-R5：DINO/JEPA（P3，O6 无效再考虑）
 
 - **依据**：FM-HCT（36 万例头颈 CT）直接对比 DINO vs MAE，DINO 在所有下游任务更好；
   SPECTRE 也是 DINO 风格 + SigLIP；3DINO 提供通用 3D SSL。反面证据是 UniSeg-CT 认为 MAE
@@ -1131,13 +1138,13 @@ Mamba 扫描和 3D CT SSL 后，收敛为 R1–R4 四条方法级路线。
 - **可借的小改动**：LoRA/Adapter 微调 Merlin 编码器（文献显示 PEFT 在 3D 分割上常优于全量
   微调），但当前 encoder lr 已很低，预期增益小于 R1/R2。
 
-#### R1–R4 执行顺序与判定
+#### E3-O3(O6)-R1–R5 执行顺序与判定
 
-1. **R1-Loss**（等 O6 释放 GPU）→ fold0 2.5 h；
-2. **R2-Refine** → fold0 3–5 h，重点看 RCA；
-3. **R3-Graph** → 在基座模型初始点上训练，<1 h；
-4. **R4-HilbertROI** → 仅当 R2 证明 ROI 有效；
-5. **R5-SSL-DINO** → 最后，且需要多卡/长时间预算。
+1. **E3-O3(O6)-R1**（等 O6 释放 GPU）→ fold0 2.5 h；
+2. **E3-O3(O6)-R2** → fold0 3–5 h，重点看 RCA；
+3. **E3-O3(O6)-R3** → 在基座模型初始点上训练，<1 h；
+4. **E3-O3(O6)-R4** → 仅当 R2 证明 ROI 有效；
+5. **E3-O3(O6)-R5** → 最后，且需要多卡/长时间预算。
 
 判定统一：先 1 折筛选；R1/R3 相对当前基座 fold0 至少 −0.05～−0.08 mm、R2 至少 −0.12 mm
 才算有信号，再补 3 折；否则停止该路线。不要一次上多个变量。
