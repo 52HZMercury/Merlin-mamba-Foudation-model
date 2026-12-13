@@ -89,12 +89,16 @@ class MambaLayer(nn.Module):
     """
 
     def __init__(self, dim, d_state=16, d_conv=4, expand=2,
-                 num_slices=None, hilbertMaps=None, scan="bi", mamba2=False):
+                 num_slices=None, hilbertMaps=None, scan="bi", mamba2=False,
+                 learn_scan=False):
         super().__init__()
-        assert scan in ("bi", "tri"), f"scan={scan}"
+        assert scan in ("bi", "tri", "six"), f"scan={scan}"
         self.dim = dim
         self.scan = scan
         self.mamba2 = mamba2
+        self.learn_scan = learn_scan
+        n_scan = {"bi": 1, "tri": 3, "six": 6}[scan]
+        self.scan_logits = nn.Parameter(torch.zeros(n_scan)) if learn_scan else None
         # Mamba2 内部自带 LayerNorm；Mamba1 v3 不带，由本层先 norm
         self.norm = nn.Identity() if mamba2 else nn.LayerNorm(dim)
         self.hilbertMaps = hilbertMaps
@@ -122,12 +126,14 @@ class MambaLayer(nn.Module):
     @staticmethod
     def _rotate(p, r):
         x, y, z = p
-        return (y, z, x) if r == 1 else (z, x, y)
+        # 6 个坐标置换：3 个循环旋转 + 3 个轴交换（仍都是 Hilbert 序）
+        return ((x, y, z), (y, z, x), (z, x, y),
+                (x, z, y), (y, x, z), (z, y, x))[r]
 
     def _get_indices(self, side, device):
         if side not in self.forward_indices:
             mapping = self.hilbertMaps[side]
-            n_scan = 3 if self.scan == "tri" else 1
+            n_scan = {"bi": 1, "tri": 3, "six": 6}[self.scan]
             ps, pinvs = [], []
             for r in range(n_scan):
                 pts = mapping if r == 0 else [self._rotate(p, r) for p in mapping]
@@ -161,7 +167,13 @@ class MambaLayer(nn.Module):
                 out = self.mamba(self.norm(seq))
             out = out.transpose(-1, -2)[:, :, p_inv]     # (B,C,L)
             outs.append(out.view(b, c, side, side, side))
-        return torch.stack(outs).mean(0) + x
+        stacked = torch.stack(outs)                      # (N,B,C,D,H,W)
+        if self.scan_logits is not None:
+            w = torch.softmax(self.scan_logits, dim=0).view(-1, 1, 1, 1, 1, 1)
+            out = (stacked * w).sum(0)
+        else:
+            out = stacked.mean(0)
+        return out + x
 
 
 def _fue(x):
@@ -245,11 +257,12 @@ class GSC(nn.Module):
 class MambaEncoder(nn.Module):
     def __init__(self, in_chans=1, depths=(2, 2, 2, 2), dims=(16, 32, 64, 128),
                  hilbertMaps=None, scan="bi", fue=False, attn=False,
-                 mamba2=False):
+                 mamba2=False, learn_scan=False):
         super().__init__()
         self.hilbertMaps = hilbertMaps
         self.fue = fue
         self.mamba2 = mamba2
+        self.learn_scan = learn_scan
         self.token_attn = HilbertAttention(dims[2]) if attn else None
         self.downsample_layers = nn.ModuleList()
         self.downsample_layers.append(
@@ -268,7 +281,8 @@ class MambaEncoder(nn.Module):
             self.gscs.append(GSC(dims[i]))
             self.stages.append(nn.Sequential(*[
                 MambaLayer(dim=dims[i], num_slices=num_slices_list[i],
-                           hilbertMaps=hilbertMaps, scan=scan, mamba2=mamba2)
+                           hilbertMaps=hilbertMaps, scan=scan, mamba2=mamba2,
+                           learn_scan=learn_scan)
                 for _ in range(depths[i])]))
 
         self.out_indices = (0, 1, 2, 3)
@@ -302,13 +316,15 @@ class HilbertBranch(nn.Module):
     """
 
     def __init__(self, in_chans=1, dims=(16, 32, 64, 128), depths=(2, 2, 2, 2),
-                 size=128, scan="bi", fue=False, attn=False, mamba2=False):
+                 size=128, scan="bi", fue=False, attn=False, mamba2=False,
+                 learn_scan=False):
         super().__init__()
         self.size = int(size)
         maps = Hilbert3DMapper(sides=(64, 32, 16, 8)).hilbert3dMaps
         self.encoder = MambaEncoder(in_chans, depths=tuple(depths),
                                     dims=tuple(dims), hilbertMaps=maps,
-                                    scan=scan, fue=fue, attn=attn, mamba2=mamba2)
+                                    scan=scan, fue=fue, attn=attn, mamba2=mamba2,
+                                    learn_scan=learn_scan)
         self.out_dim = dims[-1]
 
     def forward_all(self, x):
@@ -412,13 +428,13 @@ def demo():
 
     if torch.cuda.is_available():
         try:
-            m = HilbertBranch(dims=(8, 16, 32, 64), scan="tri", fue=True,
-                              attn=True).cuda()
+            m = HilbertBranch(dims=(8, 16, 32, 64), scan="six", fue=True,
+                              attn=True, learn_scan=True).cuda()
             v = torch.randn(1, 1, 128, 128, 128, device="cuda")
             out = m(v)
             assert out.shape == (1, m.out_dim, 8, 8, 8), out.shape
             out.mean().backward()
-            print("hilbert_mamba.demo cuda forward/backward ok (tri + FUE + attn)")
+            print("hilbert_mamba.demo cuda forward/backward ok (six + FUE + attn + learn_scan)")
         except Exception as e:                            # noqa: BLE001
             print(f"hilbert_mamba.demo cuda skipped: {e}")
 

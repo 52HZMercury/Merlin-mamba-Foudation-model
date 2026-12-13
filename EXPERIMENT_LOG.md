@@ -565,6 +565,8 @@ run_ssl.sh / run_train.sh / run_seg.sh   # 默认 arch dual + mamba-merlin
 | 2026-12-12 | O4a fold 0 | dual + multi + O3 + 16³ attention，全量 | **3.765 mm** @ep44（早停 94）；SDR@5 0.898；1.3 h；`logs/20261212_222300` | 完成；比 O3 fold0 2.741 差 1.02，停止补折 |
 | 2026-12-13 | O4b impl | `--o4-mamba2`：O3 + Mamba2（无 attention），新 env `mamba-merlin2` | 126.86M；128³ fwd/bwd ok；稳态 46.7 s/epoch；2 ep val 17.46 | 代码就绪 |
 | 2026-12-13 | O4b fold 0 | 同 O4b，全量 | **2.837 mm** @ep69（早停 119）；SDR@5 0.905；1.7 h；`logs/20261213_090828` | 完成；比 O3 fold0 差 0.096，停止补折 |
+| 2026-12-13 | O5 impl | `--o5`：O3 + 六向 Hilbert + 可学习扫描权重 | 126.97M（+48）；E3-SS ckpt 可加载；smoke 61.8 s/epoch；`logs/20261213_165248` | 代码就绪 |
+| 2026-12-13 | O5 fold 0 | 同 O5，全量 | `logs/20261213_165419` 起跑（16:54） | 运行中（1 折筛选） |
 | 2026-12-04 | E3 smoke | 双分支 SimSiam，1 iter，batch 4 | loss 0.0039；2.88 s/iter；峰值 40.2 GB；`encoder_dual.pth` 回载 ok | 通过 |
 | 2026-12-04 | E3 smoke | 双分支 SimMIM（mask 0.75），1 iter，batch 4 | loss 0.4525；3.57 s/iter；`encoder_dual.pth` 已保存 | 通过 |
 | 2026-12-04 | downstream smoke | landmark 1 iter + root seg 1 iter，双分支初始化 | 训练/验证/ckpt 加载通过；seg 峰值 39.1 GiB | 通过 |
@@ -899,7 +901,7 @@ E3-O1-HSS（Hilbert-only，容量 vs 融合对照），以及所有 Hilbert-only
 | P2 | **E3-O3** ✅ | **基于 O2a**，只改 Hilbert 分支内部：**Hilbert 三向扫描** + FUE（GSC 调整） | 隔离"分支结构"效应；结果 **2.64 ± 0.12** | 中高 |
 | P2 | **E3-O4a** ✅ | **在 O3 上**加 16³ 轻量 attention（6 个 Mamba 层后 1 个，约 6:1） | 结果 **3.765**（fold0，比 O3 差 1.02）→ 负 | 低 |
 | P2 | **E3-O4b** ✅ | 用 **Mamba-2** 替换 Bi-Mamba v3（新 env `mamba-merlin2`） | 结果 **2.837**（fold0，比 O3 差 0.10）→ 负 | 高 |
-| P3 | **E3-O5** | **Hilbert 扫描改进（仅 Hilbert）**：单向/三向/多向 Hilbert、多尺度 Hilbert、序列位置编码；**不换其他曲线** | 挖 Hilbert 扫描增益 | 低 |
+| P3 | **E3-O5** ▶ | **Hilbert 扫描改进（仅 Hilbert）**：六向 Hilbert + 可学习扫描权重；**不换其他曲线** | 挖 Hilbert 扫描增益；fold0 运行中 | 低 |
 | P3 | E3-O6 | 目标/初始化：Hilbert 分支更长 SSL、JEPA/MAE、或 2D 基础模型初始化 | 提升迁移 | 中 |
 
 **O2 与 O1 的关系**：代码复用 O1 的 `--hilbert-dims` / 自适应解码器，但实验**不要求**建立在 O1 权重上。
@@ -954,6 +956,13 @@ smoke：**126.86 M**，128³ fwd/bwd 通过；full epoch 首轮 147.7 s（kernel
 **稳态 46.7 s/epoch**（O3 49.9 s）。
 **fold 0 完成：2.837 mm / SDR@5 0.905**（ep69，早停 119，1.7 h，`logs/20261213_090828`），
 比 O3 fold0 2.741 **差 0.096**，仅与 O2a fold0 2.819 持平 → **Mamba-2 在当前宽度下无增益，停止补折**。
+
+**O5 实现状态（2026-12-13）**：`--o5` = O3 + **六向 Hilbert 扫描** + **可学习扫描权重**。
+六个序 = 3 个循环旋转 (x,y,z)/(y,z,x)/(z,x,y) + 3 个轴交换 (x,z,y)/(y,x,z)/(z,y,x)；
+每层 `scan_logits`（6 个参数，softmax 加权），初始等权，训练起点等于三向均值。
+参数 **126.97 M（仅 +48）**；E3-SS ckpt 可加载，仅 `scan_logits` 随机初始化。
+smoke：loss 0.9150、**61.8 s/epoch**（O3 49.9 s，+24%），`logs/20261213_165248`。
+**fold 0 已于 16:54 起跑**（`logs/20261213_165419`），预计 3–3.5 h。
 不要一次全上；每步只改一个因素，保持同折、同 recipe、同 420 例。
 
 ### 13.5 预算与成功标准
@@ -975,6 +984,8 @@ smoke：**126.86 M**，128³ fwd/bwd 通过；full epoch 首轮 147.7 s（kernel
   比 O3 fold0 2.741 差 0.096，Mamba-2 在当前 16/32/64/128 宽度下无增益；**负结果，停止补折**。
 - **O4 小结**：attention（O4a 3.765）和 Mamba-2（O4b 2.837）都不如 O3（fold0 2.741）；
   O3 仍是当前最优架构，O4 路线暂止。
+- **O5**（O3 + 六向 Hilbert + 可学习权重）：smoke 61.8 s/epoch（O3 49.9 s）；
+  ▶ fold 0 运行中（`logs/20261213_165419`，16:54 起跑），预计 3–3.5 h；先 1 折筛选。
 - 成功标准：
   - O2a 相对 E3-SS **2.67**（同编码器，只改融合）均值 ≤2.55 或配对 p<0.05；→ ❌ 2.78
   - O2b 相对 O1 **3.03**（同编码器，只改融合）均值 ≤2.80 或配对 p<0.05；→ ❌ 2.82（但三折均改善）

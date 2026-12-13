@@ -124,28 +124,30 @@ class MerlinUNet(nn.Module):
     def __init__(self, out_channels=5, widths=(256, 128, 64, 32, 16), ckpt=None,
                  adabn=False, dual=False, scratch=False,
                  hilbert_dims=(16, 32, 64, 128), fusion="bottleneck",
-                 o3=False, o4=False, o4b=False):
+                 o3=False, o4=False, o4b=False, o5=False):
         super().__init__()
         assert len(widths) == 5
         self.adabn = adabn
         self.dual = dual
         self.scratch = scratch
         self.fusion = fusion
-        self.o3 = o3 or o4 or o4b
+        self.o3 = o3 or o4 or o4b or o5
         self.o4 = o4
         self.o4b = o4b
-        assert not (o3 or o4 or o4b) or (dual and fusion == "multi"), \
-            "O3/O4 基于 O2a：需要 dual=True 且 fusion='multi'"
+        self.o5 = o5
+        assert not (o3 or o4 or o4b or o5) or (dual and fusion == "multi"), \
+            "O3/O4/O5 基于 O2a：需要 dual=True 且 fusion='multi'"
         self.encoder = build_encoder(ckpt, scratch=scratch)
         self.proj = nn.Conv3d(2048, widths[0], 1)
         dec = tuple(widths[1:]) + (widths[-1],)      # 5 级输出通道：128/64/32/16/16
         if dual:
             # HilbertMamba 只在 dual 路径 import；E0/E2 不需要 mamba_ssm
             from valve_train.hilbert_mamba import HilbertBranch
-            self.hilbert = HilbertBranch(dims=hilbert_dims,
-                                         scan="tri" if (o3 or o4 or o4b) else "bi",
-                                         fue=(o3 or o4 or o4b),
-                                         attn=o4, mamba2=o4b)
+            self.hilbert = HilbertBranch(
+                dims=hilbert_dims,
+                scan="six" if o5 else ("tri" if (o3 or o4 or o4b) else "bi"),
+                fue=(o3 or o4 or o4b or o5),
+                attn=o4, mamba2=o4b, learn_scan=o5)
             if fusion == "multi":
                 d0, d1, d2, d3 = hilbert_dims
                 # bottleneck + 三个中间级：7×7×10 / 14×14×20 / 28×28×40 / 56×56×80
@@ -255,12 +257,14 @@ def load_encoder_ckpt(model: nn.Module, path) -> None:
                           f"{len(missing)} 个参数随机初始化")
                 else:
                     missing, unexpected = model.hilbert.load_state_dict(sd_h, strict=False)
-                    bad = [k for k in missing if not k.startswith("encoder.token_attn.")]
+                    bad = [k for k in missing
+                           if not (k.startswith("encoder.token_attn.")
+                                   or k.endswith(".scan_logits"))]
                     if unexpected or bad:
                         raise RuntimeError(
                             f"hilbert ckpt 不匹配: missing={bad[:5]} unexpected={unexpected[:5]}")
                     if missing:
-                        print(f"hilbert ckpt: {len(missing)} 个新增参数（O4 token_attn）随机初始化")
+                        print(f"hilbert ckpt: {len(missing)} 个新增参数（O4/O5）随机初始化")
             if hasattr(model, "hilbert_proj") and any(k.startswith("fuse.") for k in sd):
                 p = "fuse."
                 model.hilbert_proj.load_state_dict(
