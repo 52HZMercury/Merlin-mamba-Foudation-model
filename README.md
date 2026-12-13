@@ -25,8 +25,8 @@
 - 🛑 O4 路线停止：attention 3.765 / Mamba-2 2.837，均不如 O3 fold0 2.741
 - ✅ O5 fold 0：**2.846 mm / SDR@5 0.908**（六向 Hilbert + 可学习权重，比 O3 fold0 差 0.105 → 负结果，停止补折）
 - ▶ O6 SSL 运行中：O3 架构 + SimSiam 继续预训练（`logs/20261213_213847`），之后自动跑 3 折下游
-- 📚 E3-O3(O6)-R1–R4 后续路线（文献调研）见 EXPERIMENT_LOG §13.4/§13.7；基座取 O3/O6 中更优者
-- ⏳ E4 分割、E5–E7；优化方案见 EXPERIMENT_LOG §13
+- 📚 E3-O3(O6)-R1–R5 后续路线（文献调研）见 EXPERIMENT_LOG §7；基座取 O3/O6 中更优者
+- ⏳ E4 分割、E5–E7；优化方案与文献见 EXPERIMENT_LOG §7
 
 完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；
 旧 v0.22 日志归档在 [docs/EXPERIMENT_LOG_v0.22_archive.md](docs/EXPERIMENT_LOG_v0.22_archive.md)。
