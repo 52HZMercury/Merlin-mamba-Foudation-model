@@ -16,8 +16,8 @@
 
 **O3（O2a + 三向 Hilbert 扫描 + FUE）是当前最好的 landmark 模型：2.64 ± 0.12 mm / SDR@5 0.924。**
 但它只比单分支 E3-M-SS / E3-SS 的 2.67 好 0.03 mm，落在折间方差内，**不能算显著超过单分支**。
-O4（attention / Mamba-2）、O5（六向 Hilbert）、O6（O3 + SimSiam 继续预训练）都是负结果；
-**O6 3 折 2.74 ± 0.30，未超过 O3，基座锁定 O3。**
+O4（attention / Mamba-2）、O5（六向 Hilbert）、O6（O3 + SimSiam 继续预训练）、
+R1（coord/EMD）、R2（ROI refiner）都是负结果；**基座锁定 O3。**
 
 ### 0.2 3 折排行榜（landmark）
 
@@ -50,6 +50,7 @@ O4（attention / Mamba-2）、O5（六向 Hilbert）、O6（O3 + SimSiam 继续�
 | O4b | O3 + Mamba-2（无 attention） | 2.837 | 0.905 | 负；比 O3 fold0 差 0.096，停止 |
 | O5 | O3 + 六向 Hilbert + 可学习权重 | 2.846 | 0.908 | 负；scan 权重全均匀，停止 |
 | E3-O3-R1 | O3 + soft-argmax 坐标 L1 + EMD | 4.340 | 0.810 | 负；比 O3 fold0 差 1.60，停止 |
+| E3-O3-R2 | O3 粗点 + 64³ ROI heatmap refiner | 3.895 | 0.822 | 负；比 O3 2.744 差 1.15，停止 |
 
 ### 0.4 当前判断
 
@@ -282,6 +283,7 @@ norm: [−1000,1000] → [0,1]
 | O5 | O3 + 六向 Hilbert + 可学习权重 | 复用 | landmark | 1 | ✅ 负，停止 |
 | O6 | O3 + SimSiam 继续预训练 | 2786 | landmark | 3 | ✅ 完成：2.74 ± 0.30 / 0.917；不如 O3，基座仍 O3 |
 | E3-O3-R1 | O3 + soft-argmax 坐标 L1 + EMD | — | landmark | 1 | ✅ fold0 4.340；负，停止 |
+| E3-O3-R2 | O3 + 64³ ROI heatmap refiner | — | landmark | 1 | ✅ fold0 3.895；负，停止 |
 | E4 | O3 encoder | — | root / calc 分割 | 3×2 | 待跑 |
 | E5–E7 | — | — | plane / points / LBBB | — | 后续 |
 
@@ -343,6 +345,7 @@ norm: [−1000,1000] → [0,1]
 | O5 | `20261213_165419`（fold0，停止） |
 | O6 | SSL `20261213_213847`；fold `20261214_023454` / `20261214_045946` / `20261214_061218` |
 | E3-O3-R1 | `20261214_121622`（fold0，停止） |
+| E3-O3-R2 | refiner `20261214_194409`；eval `logs/r2_eval.json`（fold0，停止） |
 
 > `/logs/` 不提交 git；run 目录里的 `log.csv` / `best.pth` / `last.pth` 保留完整指标和权重。
 
@@ -360,6 +363,7 @@ norm: [−1000,1000] → [0,1]
 | O5（fold0） | 2.13 | 3.11 | 2.48 | 2.48 | 4.02 |
 | O6 | 2.50 | 2.86 | 2.39 | 2.66 | 3.28 |
 | E3-O3-R1（fold0） | 3.09 | 4.89 | 3.33 | 3.81 | 6.52 |
+| E3-O3-R2（fold0） | 4.06 | 4.47 | 4.16 | 2.45 | 4.46 |
 | E3-H | 3.83 | 4.90 | 3.91 | 5.16 | 6.25 |
 | E3-H-SS | 3.90 | 4.65 | 4.04 | 5.08 | 6.87 |
 
@@ -375,6 +379,7 @@ norm: [−1000,1000] → [0,1]
 | O4b | 69 / 119 | 2.837 | 0.429 | 0.905 | 0.971 | 1.7 h | 负；停止 |
 | O5 | 69 / 119 | 2.846 | 0.400 | 0.908 | 0.975 | 2.1 h | 负；停止 |
 | **E3-O3-R1** | 19 / 69 | **4.340** | 0.308 | 0.810 | 0.946 | 0.98 h | 负；coord/EMD 权重过强，停止 |
+| **E3-O3-R2** | — | **3.895** | 0.556 | 0.822 | 0.908 | ~0.2 h | 负；仅 LCA 略好，L/R/N/RCA 变差 |
 
 - O4a：O3 + 16³ attention；RCA 3.41 → 8.49，attention 有害。
 - O4b：O3 + Mamba-2；稳态 46.7 s/epoch，比 O3 fold0 差 0.096，仅与 O2a fold0 持平。
@@ -383,6 +388,9 @@ norm: [−1000,1000] → [0,1]
 - R1 降权诊断（`logs/20261214_183709`，25 ep，w_coord=0.002 / w_emd=0.05）：ep14/19/24 =
   3.862 / 3.592 / 3.425（O3 同 epoch 3.856 / 3.664 / 3.346）；不再崩，但无增益。
   诊断是 25-epoch cosine（ep24 lr=0），不是完整 300-epoch schedule。
+- R2（O3 fold0 粗点 + 64³ patch 1.0 mm heatmap refiner）：base 2.744 → refined 3.895；
+  SDR@2 0.435→0.556 提高，但 SDR@5 0.924→0.822、SDR@10 0.987→0.908 变差；
+  仅 LCA 2.48→2.45 略好，L/R/N/RCA 均变差；说明 refiner 只在少数点有效，整体不可用。
 
 ### 6.5 结果解读
 
@@ -397,6 +405,9 @@ norm: [−1000,1000] → [0,1]
    3 折均值 2.74；没有理由把基座从 O3 切到 O6。
 9. **R1 当前权重下明显有害**：4.340 mm，比 O3 fold0 差 1.60；coord/EMD 可能过强，
    需降权重诊断或放弃。
+10. **R2 简单 ROI refiner 不可用**：3.895 vs base 2.744；仅 LCA 2.45（−0.03）略好，
+    L/R/N/RCA 均变差。refiner 的验证集 L/R 偏移 std ~6 mm，泛化不足；
+    在训练集上能跟踪平移，但换病例后过拟合。
 
 ---
 
@@ -415,6 +426,7 @@ norm: [−1000,1000] → [0,1]
 | O5 | O3 + 六向 Hilbert + 可学习权重 | 126.97M | 2.846（fold0） | 负；权重均匀 |
 | O6 | O3 + SimSiam 继续预训练 | 126.97M | 2.74 ± 0.30 / 0.917 | 未超过 O3；基座仍 O3 |
 | **E3-O3-R1** | O3 + soft-argmax 坐标 L1 + axis-sliced EMD | 126.97M | 4.340（fold0） | 负；权重可能过强，停止 |
+| **E3-O3-R2** | O3 粗点 + 64³ patch 1.0mm heatmap refiner | +refiner | 3.895（fold0） | 负；仅 LCA 略好，停止 |
 
 **O3 实现**：三向 Hilbert 序 = 基础序 + 坐标循环旋转 `(x,y,z)→(y,z,x)/(z,x,y)`，
 三个序共享同一 Bi-Mamba v3，输出取均值；FUE 按 SegMamba 公式
@@ -443,6 +455,19 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 注意诊断用 25-epoch cosine（ep24 lr=0），O3 在 ep24 仍是 lr≈2e-4；两者不是同一 schedule 的公平比较。
 若要判 R1，需要完整 300-epoch fold0（约 2.5 h）；否则建议停 R1、转 R2。
 
+**E3-O3-R2 实现与结果（2026-12-14）**：`valve_train/refine.py`。
+- precompute：从 release 原始 CT 裁 96³ patch（1.0 mm 各向同性，GT 为中心），fold0 train 123 例
+  约 95 s，缓存 `WORK/refine/fold0/patches`。
+- refiner：64³ patch → 5 通道 heatmap（MONAI BasicUNet），GT 邻域 jitter ±4 mm，
+  σ=1.5 mm，80 epoch，约 4 min。训练集 98 例 / 470 patch，验证 25 例 / 121 patch。
+- eval：O3 fold0 best.pth 出粗点 → 以粗点为中心裁 64³ patch → refiner → 64³ heatmap 峰值
+  偏移；`logs/r2_eval.json`，约 2 min。
+- 第一次用全局坐标回归（5 层 CNN + landmark embedding）：refined **7.345 mm**，不可用；
+  改成 patch 内 heatmap refiner 后 refined **3.895 mm / SDR@5 0.822**（base O3 fold0 2.744 /
+  0.924）。SDR@2 0.435→0.556 变好，但 SDR@5/10 变差；仅 LCA 2.48→2.45 略好，
+  L/R/N/RCA 均变差。refiner 验证集 L/R 偏移 std ~6 mm，泛化不足。
+- 结论：**简单 64³ ROI refiner 不可用，R2 判负，停止**；不再补 3 折。
+
 **O4/O5 实现**：
 - `--o4`：stage2（16³，4096 token）后 1 个 4-head attention + MLP，零初始化。
 - `--o4-mamba2`：O3 + Mamba-2（无 attention），每序正/反各一次；只加载 downsample/GSC/MLP。
@@ -460,6 +485,8 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 8. **继续 SSL 不是稳定增益**：O6 2.74，fold1 3.085；O3 仍是更稳的基座。
 9. **R1 损失不能直接叠**：coord 0.01 + EMD 0.2 让 fold0 从 2.741 掉到 4.340；
    先降权重做小规模诊断，不能直接上 3 折。
+10. **R2 ROI refiner 不是“裁 patch 再训个小 U-Net”这么简单**：当前 98 例训练数据下，
+    refiner 在训练集能跟踪平移，但换病例后 L/R 偏移 std ~6 mm；仅 LCA 略好，整体 3.895 负。
 
 ### 7.3 文献调研
 
@@ -517,7 +544,7 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 | 优先级 | ID | 做法 | 依据 | 预期 / 成本 |
 |---|---|---|---|---|
 | P0 | **E3-O3-R1** | 基座 + 局部 soft-argmax 坐标 L1 + distance-weighted EMD 正则 | EMD 1.77 vs SSE 2.30；soft-argmax 可微 | fold0 **4.340 负**；需降权重重试或放弃 |
-| P1 | **E3-O3-R2** | 基座粗点 → 每点 ROI patch（64³/96³，1.0–1.5 mm）→ 共享 3D refiner | 下颌骨 1.40 mm；TAVI 两阶段；RCA 最难 | 0.1–0.3 mm；3–5 h |
+| P1 | **E3-O3-R2** | 基座粗点 → 每点 ROI patch（64³/96³，1.0–1.5 mm）→ 共享 3D refiner | 下颌骨 1.40 mm；TAVI 两阶段；RCA 最难 | fold0 **3.895 负**；简单 refiner 泛化不足 |
 | P1 | **E3-O3-R3** | 基座 5 点 + 两两距离/角度 → GNN/MLP refiner | 胸片/主动脉瓣 GNN | 0.05–0.1 mm；<1 h |
 | P2 | **E3-O3-R4** | ROI-guided Hilbert token 选择（ROI 裁剪/筛选后再 Hilbert） | AAMamba；Mamba 扫描研究 | 未知；工程量大 |
 | P3 | **E3-O3-R5** | DINO-style multi-crop / JEPA | FM-HCT / SPECTRE / 3DINO | 算力很高；后置 |
@@ -554,12 +581,11 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 
 ### 7.5 执行顺序与判定
 
-1. **E3-O3-R1**：fold0 已完成，4.340 负；如继续，先用 `w_coord=0.002`、`w_emd=0.05`
-   做 10 epoch 诊断，不再直接补 3 折；
-2. **E3-O3-R2** → fold0 3–5 h，重点看 RCA；
-3. **E3-O3-R3** → 在基座初始点上训练，<1 h；
-4. **E3-O3-R4** → 仅当 E3-O3-R2 证明 ROI 有效；
-5. **E3-O3-R5** → 最后，且需要多卡/长时间预算。
+1. **E3-O3-R1**：fold0 4.340 负；降权 25 ep 诊断也无增益；停（除非跑完整 300 ep）；
+2. **E3-O3-R2**：fold0 3.895 负；简单 64³ ROI refiner 泛化不足，停；
+3. **E3-O3-R3**：下一个尝试（5 点 graph/MLP refiner，<1 h）；
+4. **E3-O3-R4**：R2 未证明 ROI 有效，暂缓；
+5. **E3-O3-R5**：最后，且需要多卡/长时间预算。
 
 判定统一：先 1 折筛选；R1/R3 相对当前基座 fold0 至少 −0.05～−0.08 mm、R2 至少 −0.12 mm
 才算有信号，再补 3 折；否则停止该路线。不要一次上多个变量。
@@ -574,8 +600,8 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 |---|---|
 | O3 仅比 E3-SS 好 0.03，可能是噪声 | n=3 不显著；不据此宣称超过单分支；R1/R2 用 fold0 筛选、3 折确认 |
 | 继续堆扫描/块没有收益（已发生） | O4a/O4b/O5 均负；停止该方向 |
-| RCA 仍是主短板（O3 2.81） | R2 ROI refiner 重点做 RCA；R3 加解剖先验 |
-| Z spacing 3 mm 限制局部精度 | R2 patch 可重采样到 1.0–1.5 mm；E4 后再考虑全量高分辨率 |
+| RCA 仍是主短板（O3 2.81） | R2 简单 ROI refiner 已负；下一步 R3 解剖图先验 |
+| Z spacing 3 mm 限制局部精度 | R2 已试 1.0 mm patch refiner，仍负；暂不重做全量高分辨率 |
 | 文献增益不可直接迁移 | 每个 R 先 1 折筛选，不直接上 3 折 |
 | O6 SSL 过拟合 / 无效（已发生） | O6 2.74 > O3 2.64；基座保持 O3，不影响 R1–R4 |
 | DINO/JEPA 算力 | 单卡不现实；R5 后置 |
@@ -586,10 +612,9 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 ### 8.2 待确认
 
 1. **O6 基座决策**：O6 2.74 > O3 2.64 → **基座定为 O3**；E3-O3-R1–R5 全部基于 O3。
-2. **E3-O3-R1 结果**：fold0 4.340（比 O3 2.741 差 1.60）；当前 `w_coord=0.01`、`w_emd=0.2`
-   过强。降权诊断（0.002 / 0.05，25 ep）：ep24 3.425 vs O3 3.346，不再崩但无增益；
-   诊断用 25-epoch cosine（lr→0），是否再跑完整 300-epoch fold0 待定。
-3. **E3-O3-R2 细节**：patch 尺寸/分辨率、refiner 是否共享、训练中心用 GT 还是预测。
+2. **E3-O3-R1 结果**：fold0 4.340 负；降权 25 ep 诊断 ep24 3.425 vs O3 3.346，无增益；停。
+3. **E3-O3-R2 结果**：fold0 3.895 负（仅 LCA 略好）；简单 64³ heatmap refiner 泛化不足，停。
+   若重试，需用 O3 out-of-fold 预测中心 + 更强正则，而不是随机 jitter。
 4. **E3-O3-R3 细节**：graph 输入是否加热图置信度/局部特征；是否只 refine RCA。
 5. **消融时机**：E3-O1-MIM / E3-O1-HSS / Hilbert-only / 扫描消融等，等最优基座 + R 路线确定后再补。
 
@@ -665,6 +690,7 @@ valve_train/
 ├── ssl.py                  SimMIM / SimSiam；--o3
 ├── train.py                landmark 热图训练
 ├── seg.py                  root / calc 分割
+├── refine.py               R2 两阶段 ROI refiner（precompute/train/eval）
 └── data.py / losses.py
 run_ssl.sh / run_train.sh / run_seg.sh
 Merlin/                     Merlin 官方代码与 release checkpoint
