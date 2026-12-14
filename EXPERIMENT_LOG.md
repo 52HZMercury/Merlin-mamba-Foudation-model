@@ -54,7 +54,7 @@ R4（120 mm ROI 裁剪后再走 Hilbert）fold0 2.720 / 0.902：MRE 略好 0.021
 | E3-O3-R1 | O3 + soft-argmax 坐标 L1 + EMD | 4.340 | 0.810 | 负；比 O3 fold0 差 1.60，停止 |
 | E3-O3-R2 | O3 粗点 + 64³ ROI heatmap refiner | 3.895 | 0.822 | 负；比 O3 2.744 差 1.15，停止 |
 | E3-O3-R3 | O3 5 点 + 距离/角度/置信度 → MLP refiner | 2.788 | 0.930 | 负；比 O3 2.744 差 0.04，停止 |
-| E3-O3-R4 | O3 + 120mm 瓣膜 ROI 裁剪后再走 Hilbert | 2.720 | 0.902 | 混合：MRE 好 0.021，SDR@5 差 0.019；待定 |
+| E3-O3-R4 | O3 + 120mm 瓣膜 ROI 裁剪后再走 Hilbert | 2.720 | 0.902 | fold0 混合；▶ fold1/2 运行中（`logs/20261214_232539`） |
 
 ### 0.4 当前判断
 
@@ -289,7 +289,7 @@ norm: [−1000,1000] → [0,1]
 | E3-O3-R1 | O3 + soft-argmax 坐标 L1 + EMD | — | landmark | 1 | ✅ fold0 4.340；负，停止 |
 | E3-O3-R2 | O3 + 64³ ROI heatmap refiner | — | landmark | 1 | ✅ fold0 3.895；负，停止 |
 | E3-O3-R3 | O3 + 5 点几何/MLP refiner | — | landmark | 1 | ✅ fold0 2.788；负，停止 |
-| E3-O3-R4 | O3 + 120mm ROI 裁剪后再走 Hilbert | — | landmark | 1 | ✅ fold0 2.720 / 0.902；MRE 略好、SDR@5 略差，待定 |
+| E3-O3-R4 | O3 + 120mm ROI 裁剪后再走 Hilbert | — | landmark | 3 | fold0 2.720 / 0.902；▶ fold1/2 运行中 |
 | E4 | O3 encoder | — | root / calc 分割 | 3×2 | 待跑 |
 | E5–E7 | — | — | plane / points / LBBB | — | 后续 |
 
@@ -451,7 +451,7 @@ norm: [−1000,1000] → [0,1]
 | **E3-O3-R1** | O3 + soft-argmax 坐标 L1 + axis-sliced EMD | 126.97M | 4.340（fold0） | 负；权重可能过强，停止 |
 | **E3-O3-R2** | O3 粗点 + 64³ patch 1.0mm heatmap refiner | +refiner | 3.895（fold0） | 负；仅 LCA 略好，停止 |
 | **E3-O3-R3** | O3 5 点几何 + MLP refiner（out-of-fold 训练） | +MLP | 2.788（fold0） | 负；仅 R 略好，停止 |
-| **E3-O3-R4** | O3 + 120mm 瓣膜 ROI 裁剪后走 Hilbert | 126.97M | 2.720 / 0.902（fold0） | 混合；MRE 略好、SDR@5 略差，待定 |
+| **E3-O3-R4** | O3 + 120mm 瓣膜 ROI 裁剪后走 Hilbert | 126.97M | 2.720 / 0.902（fold0） | ▶ fold1/2 运行中（`logs/20261214_232539`） |
 
 **O3 实现**：三向 Hilbert 序 = 基础序 + 坐标循环旋转 `(x,y,z)→(y,z,x)/(z,x,y)`，
 三个序共享同一 Bi-Mamba v3，输出取均值；FUE 按 SegMamba 公式
@@ -599,7 +599,7 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 | P0 | **E3-O3-R1** | 基座 + 局部 soft-argmax 坐标 L1 + distance-weighted EMD 正则 | EMD 1.77 vs SSE 2.30；soft-argmax 可微 | fold0 **4.340 负**；需降权重重试或放弃 |
 | P1 | **E3-O3-R2** | 基座粗点 → 每点 ROI patch（64³/96³，1.0–1.5 mm）→ 共享 3D refiner | 下颌骨 1.40 mm；TAVI 两阶段；RCA 最难 | fold0 **3.895 负**；简单 refiner 泛化不足 |
 | P1 | **E3-O3-R3** | 基座 5 点 + 两两距离/角度 → GNN/MLP refiner | 胸片/主动脉瓣 GNN | fold0 **2.788 负**；纯坐标后处理无增益 |
-| P2 | **E3-O3-R4** | ROI-guided Hilbert token 选择（ROI 裁剪/筛选后再 Hilbert） | AAMamba；Mamba 扫描研究 | fold0 **2.720 混合**；MRE 略好、SDR@5 略差，待定 |
+| P2 | **E3-O3-R4** | ROI-guided Hilbert token 选择（ROI 裁剪/筛选后再 Hilbert） | AAMamba；Mamba 扫描研究 | fold0 **2.720 混合**；▶ fold1/2 运行中 |
 | P3 | **E3-O3-R5** | DINO-style multi-crop / JEPA | FM-HCT / SPECTRE / 3DINO | 算力很高；后置 |
 
 #### R1：soft-argmax + EMD
@@ -638,7 +638,7 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 2. **E3-O3-R2**：fold0 3.895 负；简单 64³ ROI refiner 泛化不足，停；
 3. **E3-O3-R3**：fold0 2.788 负；纯坐标后处理无增益，停；
 4. **E3-O3-R4**：fold0 2.720 / 0.902（MRE −0.021、SDR@5 −0.019，混合）；
-   是否补 fold1/2 待定（约 4 h）；
+   ▶ fold1/2 运行中（`logs/20261214_232539`，预计 ~3–4 h）；
 5. **E3-O3-R5**：最后，且需要多卡/长时间预算。
 6. **R1–R3 均负**：后处理路线基本走完，下一步转 E4 分割或重新考虑 O3 自身的检测上限。
 
@@ -672,7 +672,7 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
    若重试，需用 O3 out-of-fold 预测中心 + 更强正则，而不是随机 jitter。
 4. **E3-O3-R3 结果**：fold0 2.788 负；仅 R 略好。纯坐标后处理无效。
    **E3-O3-R4**（120 mm ROI 裁剪后再走 Hilbert）fold0 **2.720 / 0.902**：MRE 略好、
-   SDR@5 略差；是否补 fold1/2 待定。
+   SDR@5 略差；▶ fold1/2 运行中。
 5. **消融时机**：E3-O1-MIM / E3-O1-HSS / Hilbert-only / 扫描消融等，等最优基座 + R 路线确定后再补。
 
 ---

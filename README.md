@@ -29,7 +29,8 @@
   降权 25 ep 诊断 ep24 3.425（O3 同 epoch 3.346），不再崩但无增益，待定是否跑完整 300 ep
 - ✅ E3-O3-R2 fold 0：**3.895 mm / SDR@5 0.822**（64³ ROI heatmap refiner；仅 LCA 略好 → 负，停止）
 - ✅ E3-O3-R3 fold 0：**2.788 mm / SDR@5 0.930**（5 点几何 MLP refiner；比 O3 2.744 略差 → 负，停止）
-- ✅ E3-O3-R4 fold 0：**2.720 mm / SDR@5 0.902**（120mm ROI 裁剪后再走 Hilbert；MRE 略好 0.021、SDR@5 略差，混合结果待定）
+- ✅ E3-O3-R4 fold 0：**2.720 mm / SDR@5 0.902**（120mm ROI 裁剪后再走 Hilbert；MRE 略好 0.021、SDR@5 略差）
+- ▶ E3-O3-R4 fold 1/2 运行中（`logs/20261214_232539`，预计 ~3–4 h）
 - 📚 E3-O3-R1–R5 后续路线（文献调研）见 EXPERIMENT_LOG §7；基座已定为 O3
 - ⏳ E4 分割、E5–E7；优化方案与文献见 EXPERIMENT_LOG §7
 
@@ -67,7 +68,7 @@ O4a（O3 + 16³ attention）3.765、O4b（O3 + Mamba-2）2.837、O5（六向 Hil
 O6（O3 + SimSiam 继续预训练）2.74、R1（coord L1 + EMD）4.340、R2（ROI refiner）3.895、
 R3（5 点几何 refiner）2.788，均不如 O3；O4/O5/O6/R1/R2/R3 路线停止。
 当前最优仍是 **O3 2.64 ± 0.12 / SDR@5 0.924**。
-R4（120mm ROI 裁剪后再走 Hilbert）fold0 2.720 / 0.902：MRE 略好、SDR@5 略差，混合结果待定。
+R4（120mm ROI 裁剪后再走 Hilbert）fold0 2.720 / 0.902：MRE 略好、SDR@5 略差；fold1/2 运行中。
 
 ## 环境
 
