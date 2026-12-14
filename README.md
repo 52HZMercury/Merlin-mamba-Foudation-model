@@ -24,8 +24,8 @@
 - ✅ O4b fold 0：**2.837 mm / SDR@5 0.905**（O3 + Mamba-2，比 O3 fold0 差 0.096 → 停止补折）
 - 🛑 O4 路线停止：attention 3.765 / Mamba-2 2.837，均不如 O3 fold0 2.741
 - ✅ O5 fold 0：**2.846 mm / SDR@5 0.908**（六向 Hilbert + 可学习权重，比 O3 fold0 差 0.105 → 负结果，停止补折）
-- ▶ O6 SSL 运行中：O3 架构 + SimSiam 继续预训练（`logs/20261213_213847`），之后自动跑 3 折下游
-- 📚 E3-O3(O6)-R1–R5 后续路线（文献调研）见 EXPERIMENT_LOG §7；基座取 O3/O6 中更优者
+- ✅ O6 下游 3 折：**2.74 ± 0.30 mm / SDR@5 0.917**（O3 + SimSiam 继续预训练；未超过 O3，基座仍 O3）
+- 📚 E3-O3(O6)-R1–R5 后续路线（文献调研）见 EXPERIMENT_LOG §7；基座已定为 O3
 - ⏳ E4 分割、E5–E7；优化方案与文献见 EXPERIMENT_LOG §7
 
 完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；
@@ -47,6 +47,7 @@
 | O2a | E3-SS 编码器 + multi 融合（16/32/64/128） | 2.78 ± 0.06 | 0.918 |
 | O2b | O1 编码器 + multi 融合（48/96/192/384） | 2.82 ± 0.11 | 0.914 |
 | **O3** | **O2a + 三向 Hilbert 扫描 + FUE** | **2.64 ± 0.12** | **0.924** |
+| O6 | O3 + SimSiam 继续预训练 | 2.74 ± 0.30 | 0.917 |
 | B1 | BasicUNet3D scratch | 3.59 ± 1.38 | 0.913 |
 | B2 | SegResNet3D scratch | 4.07 ± 3.00 | 0.922 |
 | B3 | UNETR3D scratch（未调参） | 9.03 ± 3.49 | 0.813 |
@@ -54,12 +55,12 @@
 | B5 | Dual scratch | 3.22 ± 0.62 | 0.888 |
 
 归档分割：root 整卷 Dice 0.948，calc 滑窗 Dice 0.687。
-当前 E3 / E3-SS / E3-H / E3-H-SS / O1 / O2a / O2b / O3 均已出结果。
+当前 E3 / E3-SS / E3-H / E3-H-SS / O1 / O2a / O2b / O3 / O6 均已出结果。
 O3（三向 Hilbert + FUE）3 折 **2.64 ± 0.12 / SDR@5 0.924**，为当前均值最低；
 但仅比单分支 E3-M-SS / E3-SS 的 2.67 好 0.03，fold 2 略差，优势在噪声内。
-O4a（O3 + 16³ attention）3.765、O4b（O3 + Mamba-2）2.837、O5（六向 Hilbert）2.846，
-均不如 O3 fold 0 的 2.741；O4/O5 路线停止。当前最优仍是 **O3 2.64 ± 0.12 / SDR@5 0.924**。
-O6（O3 + SimSiam 继续预训练）SSL 运行中，之后自动跑 3 折下游。
+O4a（O3 + 16³ attention）3.765、O4b（O3 + Mamba-2）2.837、O5（六向 Hilbert）2.846、
+O6（O3 + SimSiam 继续预训练）2.74，均不如 O3；O4/O5/O6 路线停止。
+当前最优仍是 **O3 2.64 ± 0.12 / SDR@5 0.924**。
 
 ## 环境
 
