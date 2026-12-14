@@ -25,7 +25,8 @@
 - 🛑 O4 路线停止：attention 3.765 / Mamba-2 2.837，均不如 O3 fold0 2.741
 - ✅ O5 fold 0：**2.846 mm / SDR@5 0.908**（六向 Hilbert + 可学习权重，比 O3 fold0 差 0.105 → 负结果，停止补折）
 - ✅ O6 下游 3 折：**2.74 ± 0.30 mm / SDR@5 0.917**（O3 + SimSiam 继续预训练；未超过 O3，基座仍 O3）
-- ✅ E3-O3-R1 fold 0：**4.340 mm / SDR@5 0.810**（coord L1 + EMD，当前权重下明显变差 → 停止）
+- ✅ E3-O3-R1 fold 0：**4.340 mm / SDR@5 0.810**（coord L1 + EMD，当前权重下明显变差 → 停止）；
+  降权 10 epoch 诊断 ep9 12.83（O3 同 epoch 11.53），待定是否续跑
 - 📚 E3-O3-R1–R5 后续路线（文献调研）见 EXPERIMENT_LOG §7；基座已定为 O3
 - ⏳ E4 分割、E5–E7；优化方案与文献见 EXPERIMENT_LOG §7
 
