@@ -16,6 +16,8 @@
 #        （O3 + Mamba2，不加 attention；新块随机初始化，只加载 downsample/GSC/MLP）
 #   O5:  --o5 --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
 #        （O3 + 六向 Hilbert 扫描 + 可学习扫描权重）
+#   R4:  --r4 --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
+#        （O3 + 固定 120mm 瓣膜 ROI 裁剪后再走 Hilbert）
 #     （unetr 固定整卷 224×224×160）
 #
 # 每次启动：

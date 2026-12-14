@@ -52,6 +52,7 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）都是负�
 | E3-O3-R1 | O3 + soft-argmax 坐标 L1 + EMD | 4.340 | 0.810 | 负；比 O3 fold0 差 1.60，停止 |
 | E3-O3-R2 | O3 粗点 + 64³ ROI heatmap refiner | 3.895 | 0.822 | 负；比 O3 2.744 差 1.15，停止 |
 | E3-O3-R3 | O3 5 点 + 距离/角度/置信度 → MLP refiner | 2.788 | 0.930 | 负；比 O3 2.744 差 0.04，停止 |
+| E3-O3-R4 | O3 + 120mm 瓣膜 ROI 裁剪后再走 Hilbert | — | — | ▶ fold0 运行中（`logs/20261214_204117`） |
 
 ### 0.4 当前判断
 
@@ -286,6 +287,7 @@ norm: [−1000,1000] → [0,1]
 | E3-O3-R1 | O3 + soft-argmax 坐标 L1 + EMD | — | landmark | 1 | ✅ fold0 4.340；负，停止 |
 | E3-O3-R2 | O3 + 64³ ROI heatmap refiner | — | landmark | 1 | ✅ fold0 3.895；负，停止 |
 | E3-O3-R3 | O3 + 5 点几何/MLP refiner | — | landmark | 1 | ✅ fold0 2.788；负，停止 |
+| E3-O3-R4 | O3 + 120mm ROI 裁剪后再走 Hilbert | — | landmark | 1 | ▶ fold0 运行中 |
 | E4 | O3 encoder | — | root / calc 分割 | 3×2 | 待跑 |
 | E5–E7 | — | — | plane / points / LBBB | — | 后续 |
 
@@ -438,6 +440,7 @@ norm: [−1000,1000] → [0,1]
 | **E3-O3-R1** | O3 + soft-argmax 坐标 L1 + axis-sliced EMD | 126.97M | 4.340（fold0） | 负；权重可能过强，停止 |
 | **E3-O3-R2** | O3 粗点 + 64³ patch 1.0mm heatmap refiner | +refiner | 3.895（fold0） | 负；仅 LCA 略好，停止 |
 | **E3-O3-R3** | O3 5 点几何 + MLP refiner（out-of-fold 训练） | +MLP | 2.788（fold0） | 负；仅 R 略好，停止 |
+| **E3-O3-R4** | O3 + 120mm 瓣膜 ROI 裁剪后走 Hilbert | 126.97M | ▶ fold0 | 运行中 |
 
 **O3 实现**：三向 Hilbert 序 = 基础序 + 坐标循环旋转 `(x,y,z)→(y,z,x)/(z,x,y)`，
 三个序共享同一 Bi-Mamba v3，输出取均值；FUE 按 SegMamba 公式
@@ -489,6 +492,16 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 - 结果：base 2.7445 → refined **2.7884**；SDR@5 0.924→0.930，SDR@2 0.435→0.397；
   逐点：L 2.19→2.26 / R 3.17→3.08 / N 2.49→2.50 / LCA 2.48→2.64 / RCA 3.41→3.47。
 - 结论：**R3 无增益，判负，停止**；纯坐标后处理救不了检测错误。`logs/20261214_203436`。
+
+**E3-O3-R4 实现（2026-12-14）**：`--r4`，**ROI 裁剪后再走 Hilbert** 的版本。
+- ROI：固定 120 mm 立方体，中心为输入体素中心（112,112,80），half=(40,40,20) vox
+  （1.5/1.5/3.0 mm）。统计 906 个 GT 点相对中心最大半径 47.1 mm，120 mm ROI 覆盖 100%；
+  只依赖预处理裁剪约定，无 GT 泄漏，也不需要 first-pass 预测。
+- Hilbert 分支：224×224×160 不再整卷 trilinear 到 128³，而是 ROI 120 mm 立方体采样到 128³
+  （有效 ~0.94 mm 各向同性，原整卷 128³ 约 2.6/2.6/3.75 mm）；仍三向 Hilbert + FUE。
+- Merlin 分支保持整卷；`_roi_align` 把 ROI 特征用 grid_sample 映射回全卷解码器网格
+  （ROI 外为 0），再进 GatedFusion。参数仍 **126.97M**，E3-SS ckpt strict 回载通过。
+- smoke：loss 0.9151，50.1 s/epoch；fold0 于 **20:41** 起跑（`logs/20261214_204117`）。
 
 **O4/O5 实现**：
 - `--o4`：stage2（16³，4096 token）后 1 个 4-head attention + MLP，零初始化。
@@ -570,7 +583,7 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 | P0 | **E3-O3-R1** | 基座 + 局部 soft-argmax 坐标 L1 + distance-weighted EMD 正则 | EMD 1.77 vs SSE 2.30；soft-argmax 可微 | fold0 **4.340 负**；需降权重重试或放弃 |
 | P1 | **E3-O3-R2** | 基座粗点 → 每点 ROI patch（64³/96³，1.0–1.5 mm）→ 共享 3D refiner | 下颌骨 1.40 mm；TAVI 两阶段；RCA 最难 | fold0 **3.895 负**；简单 refiner 泛化不足 |
 | P1 | **E3-O3-R3** | 基座 5 点 + 两两距离/角度 → GNN/MLP refiner | 胸片/主动脉瓣 GNN | fold0 **2.788 负**；纯坐标后处理无增益 |
-| P2 | **E3-O3-R4** | ROI-guided Hilbert token 选择（ROI 裁剪/筛选后再 Hilbert） | AAMamba；Mamba 扫描研究 | 未知；工程量大 |
+| P2 | **E3-O3-R4** | ROI-guided Hilbert token 选择（ROI 裁剪/筛选后再 Hilbert） | AAMamba；Mamba 扫描研究 | fold0 运行中（120mm ROI 裁剪版） |
 | P3 | **E3-O3-R5** | DINO-style multi-crop / JEPA | FM-HCT / SPECTRE / 3DINO | 算力很高；后置 |
 
 #### R1：soft-argmax + EMD
@@ -608,7 +621,7 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 1. **E3-O3-R1**：fold0 4.340 负；降权 25 ep 诊断也无增益；停（除非跑完整 300 ep）；
 2. **E3-O3-R2**：fold0 3.895 负；简单 64³ ROI refiner 泛化不足，停；
 3. **E3-O3-R3**：fold0 2.788 负；纯坐标后处理无增益，停；
-4. **E3-O3-R4**：R2 未证明 ROI 有效，暂缓；
+4. **E3-O3-R4**：fold0 运行中（120 mm ROI 裁剪后再走 Hilbert，`logs/20261214_204117`）；
 5. **E3-O3-R5**：最后，且需要多卡/长时间预算。
 6. **R1–R3 均负**：后处理路线基本走完，下一步转 E4 分割或重新考虑 O3 自身的检测上限。
 
@@ -640,7 +653,8 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 2. **E3-O3-R1 结果**：fold0 4.340 负；降权 25 ep 诊断 ep24 3.425 vs O3 3.346，无增益；停。
 3. **E3-O3-R2 结果**：fold0 3.895 负（仅 LCA 略好）；简单 64³ heatmap refiner 泛化不足，停。
    若重试，需用 O3 out-of-fold 预测中心 + 更强正则，而不是随机 jitter。
-4. **E3-O3-R3 结果**：fold0 2.788 负；仅 R 略好。纯坐标后处理无效；R4 暂缓，下一步 E4 或停。
+4. **E3-O3-R3 结果**：fold0 2.788 负；仅 R 略好。纯坐标后处理无效。
+   **E3-O3-R4**（120 mm ROI 裁剪后再走 Hilbert）fold0 运行中，结果待出。
 5. **消融时机**：E3-O1-MIM / E3-O1-HSS / Hilbert-only / 扫描消融等，等最优基座 + R 路线确定后再补。
 
 ---

@@ -29,6 +29,7 @@
   降权 25 ep 诊断 ep24 3.425（O3 同 epoch 3.346），不再崩但无增益，待定是否跑完整 300 ep
 - ✅ E3-O3-R2 fold 0：**3.895 mm / SDR@5 0.822**（64³ ROI heatmap refiner；仅 LCA 略好 → 负，停止）
 - ✅ E3-O3-R3 fold 0：**2.788 mm / SDR@5 0.930**（5 点几何 MLP refiner；比 O3 2.744 略差 → 负，停止）
+- ▶ E3-O3-R4 fold 0 运行中：O3 + 120mm 瓣膜 ROI 裁剪后再走 Hilbert（`logs/20261214_204117`）
 - 📚 E3-O3-R1–R5 后续路线（文献调研）见 EXPERIMENT_LOG §7；基座已定为 O3
 - ⏳ E4 分割、E5–E7；优化方案与文献见 EXPERIMENT_LOG §7
 
@@ -65,7 +66,7 @@ O3（三向 Hilbert + FUE）3 折 **2.64 ± 0.12 / SDR@5 0.924**，为当前均�
 O4a（O3 + 16³ attention）3.765、O4b（O3 + Mamba-2）2.837、O5（六向 Hilbert）2.846、
 O6（O3 + SimSiam 继续预训练）2.74、R1（coord L1 + EMD）4.340、R2（ROI refiner）3.895、
 R3（5 点几何 refiner）2.788，均不如 O3；O4/O5/O6/R1/R2/R3 路线停止。
-当前最优仍是 **O3 2.64 ± 0.12 / SDR@5 0.924**。
+当前最优仍是 **O3 2.64 ± 0.12 / SDR@5 0.924**；R4（ROI 裁剪后再走 Hilbert）fold0 运行中。
 
 ## 环境
 
@@ -128,6 +129,9 @@ bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o3
 bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o3 \
   --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth \
   --w-coord 0.01 --w-emd 0.2
+# E3-O3-R4：O3 + 120mm 瓣膜 ROI 裁剪后再走 Hilbert
+bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --r4 \
+  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
 # O4a：O3 + 16³ 轻量 attention
 bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o4 \
   --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth

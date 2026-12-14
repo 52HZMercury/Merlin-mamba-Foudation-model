@@ -317,9 +317,10 @@ class HilbertBranch(nn.Module):
 
     def __init__(self, in_chans=1, dims=(16, 32, 64, 128), depths=(2, 2, 2, 2),
                  size=128, scan="bi", fue=False, attn=False, mamba2=False,
-                 learn_scan=False):
+                 learn_scan=False, roi=False):
         super().__init__()
         self.size = int(size)
+        self.roi = roi
         maps = Hilbert3DMapper(sides=(64, 32, 16, 8)).hilbert3dMaps
         self.encoder = MambaEncoder(in_chans, depths=tuple(depths),
                                     dims=tuple(dims), hilbertMaps=maps,
@@ -327,8 +328,33 @@ class HilbertBranch(nn.Module):
                                     learn_scan=learn_scan)
         self.out_dim = dims[-1]
 
+    def _roi_crop(self, x):
+        """固定瓣膜 ROI：输入体素中心 ±(40,40,20) vox = 120 mm 立方体 → 128³。
+
+        数据裁剪以心脏/主动脉根为中心，GT 5 点相对体素中心的最大偏移 < 47 mm，
+        120 mm ROI 覆盖 100% 标注（无 GT 泄漏；只依赖预处理约定）。
+        """
+        B, _, X, Y, Z = x.shape
+        dev, dt = x.device, x.dtype
+        cx, cy, cz = (X - 1) / 2.0, (Y - 1) / 2.0, (Z - 1) / 2.0
+        hx, hy, hz = 40.0, 40.0, 20.0
+        u = torch.linspace(-1.0, 1.0, self.size, device=dev, dtype=dt)
+        gx = cx + u * hx
+        gy = cy + u * hy
+        gz = cz + u * hz
+        GX, GY, GZ = torch.meshgrid(gx, gy, gz, indexing="ij")
+        nx = 2.0 * GX / (X - 1) - 1.0
+        ny = 2.0 * GY / (Y - 1) - 1.0
+        nz = 2.0 * GZ / (Z - 1) - 1.0
+        # grid_sample 期望最后一维按 (W_in=Z, H_in=Y, D_in=X)
+        grid = torch.stack([nz, ny, nx], dim=-1).unsqueeze(0).expand(B, -1, -1, -1, -1)
+        return F.grid_sample(x, grid, mode="bilinear", padding_mode="zeros",
+                             align_corners=True)
+
     def forward_all(self, x):
-        if tuple(x.shape[2:]) != (self.size,) * 3:
+        if self.roi:
+            x = self._roi_crop(x)
+        elif tuple(x.shape[2:]) != (self.size,) * 3:
             x = F.interpolate(x, size=(self.size,) * 3, mode="trilinear",
                               align_corners=False)
         return self.encoder(x)
