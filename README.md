@@ -26,7 +26,7 @@
 - ✅ O5 fold 0：**2.846 mm / SDR@5 0.908**（六向 Hilbert + 可学习权重，比 O3 fold0 差 0.105 → 负结果，停止补折）
 - ✅ O6 下游 3 折：**2.74 ± 0.30 mm / SDR@5 0.917**（O3 + SimSiam 继续预训练；未超过 O3，基座仍 O3）
 - ▶ E3-O3-R1 fold0 运行中：O3 + soft-argmax 坐标 L1 + EMD（`logs/20261214_121622`）
-- 📚 E3-O3(O6)-R1–R5 后续路线（文献调研）见 EXPERIMENT_LOG §7；基座已定为 O3
+- 📚 E3-O3-R1–R5 后续路线（文献调研）见 EXPERIMENT_LOG §7；基座已定为 O3
 - ⏳ E4 分割、E5–E7；优化方案与文献见 EXPERIMENT_LOG §7
 
 完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；

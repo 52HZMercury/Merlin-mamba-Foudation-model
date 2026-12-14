@@ -59,8 +59,8 @@ O4（attention / Mamba-2）、O5（六向 Hilbert）、O6（O3 + SimSiam 继续�
 4. **继续换扫描朝向 / 换 Mamba 块没有信号**：O4a/O4b/O5 均负。
 5. **当前瓶颈更像“局部细节 + 训练目标”**：RCA 仍是最差点（O3 2.81 mm），Z spacing 3 mm；
    文献里的两阶段 ROI、soft-argmax/EMD、5 点 graph 比继续堆结构更有希望。
-6. **O6 已判负（2.74 > 2.64），基座锁定 O3**；后续 R1–R5 全部基于 O3，
-   编号 `E3-O3(O6)-R*` 里的 `(O6)` 只保留为“曾比较 O6”的决策记录。
+6. **O6 已判负（2.74 > 2.64），基座锁定 O3**；后续 R1–R5 统一编号为
+   **E3-O3-R1 … E3-O3-R5**，不再带 `(O6)`；O6 只作为已判负的对照记录。
 
 ---
 
@@ -489,18 +489,18 @@ fold0 已于 **12:16** 起跑（`logs/20261214_121622`，w_coord=0.01，w_emd=0.
    DINO/JEPA 仍后置，先做 R1/R2。
 6. **不建议**继续做：更多 Hilbert 朝向、Mamba-2 换块、16³ self-attention、纯 TTA。
 
-### 7.4 后续路线：E3-O3(O6)-R1–R5
+### 7.4 后续路线：E3-O3-R1–R5
 
-> **O6 已判负（2.74 > 2.64），基座确定为 O3。** 编号中的 `(O6)` 仅保留为“曾比较 O6”的
-> 决策记录；R1–R5 实际全部在 O3 上执行。方法本身仍可与后续更强基座组合。
+> **O6 已判负（2.74 > 2.64），基座确定为 O3。** 后续优化编号统一为
+> **E3-O3-R1 … E3-O3-R5**；方法本身仍可与后续更强基座组合。
 
 | 优先级 | ID | 做法 | 依据 | 预期 / 成本 |
 |---|---|---|---|---|
-| P0 | **E3-O3(O6)-R1** | 基座 + 局部 soft-argmax 坐标 L1 + distance-weighted EMD 正则 | EMD 1.77 vs SSE 2.30；soft-argmax 可微 | 0.05–0.2 mm；1 折 2.5 h；**▶ 实际以 E3-O3-R1 跑 fold0** |
-| P1 | **E3-O3(O6)-R2** | 基座粗点 → 每点 ROI patch（64³/96³，1.0–1.5 mm）→ 共享 3D refiner | 下颌骨 1.40 mm；TAVI 两阶段；RCA 最难 | 0.1–0.3 mm；3–5 h |
-| P1 | **E3-O3(O6)-R3** | 基座 5 点 + 两两距离/角度 → GNN/MLP refiner | 胸片/主动脉瓣 GNN | 0.05–0.1 mm；<1 h |
-| P2 | **E3-O3(O6)-R4** | ROI-guided Hilbert token 选择（ROI 裁剪/筛选后再 Hilbert） | AAMamba；Mamba 扫描研究 | 未知；工程量大 |
-| P3 | **E3-O3(O6)-R5** | DINO-style multi-crop / JEPA | FM-HCT / SPECTRE / 3DINO | 算力很高；O6 无效再考虑 |
+| P0 | **E3-O3-R1** | 基座 + 局部 soft-argmax 坐标 L1 + distance-weighted EMD 正则 | EMD 1.77 vs SSE 2.30；soft-argmax 可微 | 0.05–0.2 mm；1 折 2.5 h；**▶ fold0 运行中** |
+| P1 | **E3-O3-R2** | 基座粗点 → 每点 ROI patch（64³/96³，1.0–1.5 mm）→ 共享 3D refiner | 下颌骨 1.40 mm；TAVI 两阶段；RCA 最难 | 0.1–0.3 mm；3–5 h |
+| P1 | **E3-O3-R3** | 基座 5 点 + 两两距离/角度 → GNN/MLP refiner | 胸片/主动脉瓣 GNN | 0.05–0.1 mm；<1 h |
+| P2 | **E3-O3-R4** | ROI-guided Hilbert token 选择（ROI 裁剪/筛选后再 Hilbert） | AAMamba；Mamba 扫描研究 | 未知；工程量大 |
+| P3 | **E3-O3-R5** | DINO-style multi-crop / JEPA | FM-HCT / SPECTRE / 3DINO | 算力很高；后置 |
 
 #### R1：soft-argmax + EMD
 
@@ -534,11 +534,11 @@ fold0 已于 **12:16** 起跑（`logs/20261214_121622`，w_coord=0.01，w_emd=0.
 
 ### 7.5 执行顺序与判定
 
-1. **R1**（GPU 已空闲）→ fold0 2.5 h；
-2. **R2** → fold0 3–5 h，重点看 RCA；
-3. **R3** → 在基座初始点上训练，<1 h；
-4. **R4** → 仅当 R2 证明 ROI 有效；
-5. **R5** → 最后，且需要多卡/长时间预算。
+1. **E3-O3-R1**（GPU 已空闲）→ fold0 2.5 h；
+2. **E3-O3-R2** → fold0 3–5 h，重点看 RCA；
+3. **E3-O3-R3** → 在基座初始点上训练，<1 h；
+4. **E3-O3-R4** → 仅当 E3-O3-R2 证明 ROI 有效；
+5. **E3-O3-R5** → 最后，且需要多卡/长时间预算。
 
 判定统一：先 1 折筛选；R1/R3 相对当前基座 fold0 至少 −0.05～−0.08 mm、R2 至少 −0.12 mm
 才算有信号，再补 3 折；否则停止该路线。不要一次上多个变量。
@@ -564,11 +564,11 @@ fold0 已于 **12:16** 起跑（`logs/20261214_121622`，w_coord=0.01，w_emd=0.
 
 ### 8.2 待确认
 
-1. **O6 基座决策**：O6 2.74 > O3 2.64 → **基座定为 O3**；R1–R5 全部基于 O3。
-2. **R1 已实现**：GT 中心窗口 13×13×7（体素），`w_coord=0.01`、`w_emd=0.2`；
+1. **O6 基座决策**：O6 2.74 > O3 2.64 → **基座定为 O3**；E3-O3-R1–R5 全部基于 O3。
+2. **E3-O3-R1 已实现**：GT 中心窗口 13×13×7（体素），`w_coord=0.01`、`w_emd=0.2`；
    等 fold0 结果再决定是否调权重/窗口。
-3. **R2 细节**：patch 尺寸/分辨率、refiner 是否共享、训练中心用 GT 还是预测。
-4. **R3 细节**：graph 输入是否加热图置信度/局部特征；是否只 refine RCA。
+3. **E3-O3-R2 细节**：patch 尺寸/分辨率、refiner 是否共享、训练中心用 GT 还是预测。
+4. **E3-O3-R3 细节**：graph 输入是否加热图置信度/局部特征；是否只 refine RCA。
 5. **消融时机**：E3-O1-MIM / E3-O1-HSS / Hilbert-only / 扫描消融等，等最优基座 + R 路线确定后再补。
 
 ---
