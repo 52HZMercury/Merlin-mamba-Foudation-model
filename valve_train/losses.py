@@ -261,11 +261,20 @@ class LandmarkHeatmapLoss(nn.Module):
         mse_weight: float = 1.0,
         dice_weight: float = 1.0,
         wing_weight: float = 0.5,
+        coord_weight: float = 0.0,
+        emd_weight: float = 0.0,
+        spacing=(1.5, 1.5, 3.0),
+        coord_radius=(6, 6, 3),
     ):
         super().__init__()
         self.mse_weight = mse_weight
         self.dice_weight = dice_weight
         self.wing_weight = wing_weight
+        self.coord_weight = float(coord_weight)
+        self.emd_weight = float(emd_weight)
+        self.coord_radius = tuple(int(v) for v in coord_radius)
+        self.register_buffer("spacing", torch.tensor(spacing, dtype=torch.float32),
+                             persistent=False)
 
         self.mse_loss = MaskedMSELoss()
         self.dice_loss = SoftDiceLoss(smooth=1e-5)
@@ -275,14 +284,75 @@ class LandmarkHeatmapLoss(nn.Module):
 
         logger.info(
             f"组合损失权重: MSE={mse_weight}, Dice={dice_weight}, "
-            f"AWL={wing_weight}"
+            f"AWL={wing_weight}, Coord={coord_weight}, EMD={emd_weight}"
         )
+
+    def _coord_loss(self, pred, pts, existence_mask):
+        """GT 邻域 soft-argmax 坐标 L1（mm）。
+
+        以 GT 为中心取窗口，窗口内对 pred 做 soft-argmax。没有峰时窗口接近均匀，
+        输出≈GT、loss≈0（不会用早期乱峰给错梯度）；峰进入窗口后即开始约束亚体素位置。
+        """
+        B, C, D, H, W = pred.shape
+        n = B * C
+        flat = pred.reshape(n, 1, D, H, W)
+        gt = pts.reshape(n, 3).to(pred.dtype)
+        sp = self.spacing.to(pred.device).to(pred.dtype)
+        size = torch.tensor([D, H, W], device=pred.device, dtype=pred.dtype)
+
+        valid = existence_mask.reshape(-1) > 0 if existence_mask is not None \
+            else torch.ones(n, dtype=torch.bool, device=pred.device)
+        if not valid.any():
+            return pred.sum() * 0.0
+
+        center = gt.clamp_min(0).clamp_max(size - 1)
+        rx, ry, rz = self.coord_radius
+        ox = torch.arange(-rx, rx + 1, device=pred.device, dtype=pred.dtype)
+        oy = torch.arange(-ry, ry + 1, device=pred.device, dtype=pred.dtype)
+        oz = torch.arange(-rz, rz + 1, device=pred.device, dtype=pred.dtype)
+        grid = torch.stack(torch.meshgrid(ox, oy, oz, indexing="ij"), dim=-1)
+        coords = center[:, None, None, None, :] + grid[None]
+        coords = coords.clamp_min(0).clamp_max(size - 1)
+        norm = 2.0 * coords / (size - 1) - 1.0
+        win = F.grid_sample(flat, norm, mode="bilinear", padding_mode="zeros",
+                            align_corners=True).squeeze(1)
+        logits = torch.log(win.clamp_min(1e-8))
+        w = torch.softmax(logits.reshape(n, -1), dim=-1).reshape(win.shape)
+        exp = (w.unsqueeze(-1) * grid).sum(dim=(1, 2, 3))
+        coord = center + exp
+        l1 = ((coord - gt).abs() * sp).sum(dim=-1)
+        return l1[valid].mean()
+
+    def _emd_loss(self, pred, target, existence_mask):
+        """axis-sliced EMD：把 3D 分布投影到三条轴，算 1D Wasserstein-1，再按对角线归一化。"""
+        B, C, D, H, W = pred.shape
+        dims = (2, 3, 4)
+        sp = self.spacing.to(pred.device).to(pred.dtype)
+        total, count = pred.sum() * 0.0, pred.sum() * 0.0
+        for k, dim in enumerate(dims):
+            reduce_dims = tuple(d for d in dims if d != dim)
+            p = pred.sum(dim=reduce_dims)
+            t = target.sum(dim=reduce_dims)
+            p = p / p.sum(dim=-1, keepdim=True).clamp_min(1e-6)
+            t = t / t.sum(dim=-1, keepdim=True).clamp_min(1e-6)
+            w1 = (p.cumsum(dim=-1) - t.cumsum(dim=-1)).abs().sum(dim=-1) * sp[k]
+            if existence_mask is not None:
+                m = (existence_mask > 0).to(w1.dtype)
+                w1 = w1 * m
+                count += m.sum()
+            else:
+                count += w1.numel()
+            total = total + w1.sum()
+        diag = (torch.tensor([D, H, W], device=pred.device, dtype=pred.dtype)
+                * sp).pow(2).sum().sqrt()
+        return total / count.clamp_min(1.0) / diag.clamp_min(1e-6)
 
     def forward(
         self,
         pred: torch.Tensor,
         target: torch.Tensor,
         existence_mask: Optional[torch.Tensor] = None,
+        pts: Optional[torch.Tensor] = None,
     ) -> dict:
         """计算组合损失
 
@@ -308,11 +378,20 @@ class LandmarkHeatmapLoss(nn.Module):
         loss_dice = self.dice_loss(pred, target, existence_mask)
         loss_wing = self.wing_loss(pred, target, existence_mask)
 
+        coord = pred.sum() * 0.0
+        if self.coord_weight > 0 and pts is not None:
+            coord = self._coord_loss(pred, pts, existence_mask)
+        emd = pred.sum() * 0.0
+        if self.emd_weight > 0:
+            emd = self._emd_loss(pred, target, existence_mask)
+
         # 加权求和
         total = (
             self.mse_weight * loss_mse
             + self.dice_weight * loss_dice
             + self.wing_weight * loss_wing
+            + self.coord_weight * coord
+            + self.emd_weight * emd
         )
 
         return {
@@ -320,6 +399,8 @@ class LandmarkHeatmapLoss(nn.Module):
             "mse": loss_mse.detach(),
             "dice": loss_dice.detach(),
             "wing": loss_wing.detach(),
+            "coord": coord.detach(),
+            "emd": emd.detach(),
         }
 
     def forward_no_dice(

@@ -25,6 +25,7 @@
 - 🛑 O4 路线停止：attention 3.765 / Mamba-2 2.837，均不如 O3 fold0 2.741
 - ✅ O5 fold 0：**2.846 mm / SDR@5 0.908**（六向 Hilbert + 可学习权重，比 O3 fold0 差 0.105 → 负结果，停止补折）
 - ✅ O6 下游 3 折：**2.74 ± 0.30 mm / SDR@5 0.917**（O3 + SimSiam 继续预训练；未超过 O3，基座仍 O3）
+- ▶ E3-O3-R1 fold0 运行中：O3 + soft-argmax 坐标 L1 + EMD（`logs/20261214_121622`）
 - 📚 E3-O3(O6)-R1–R5 后续路线（文献调研）见 EXPERIMENT_LOG §7；基座已定为 O3
 - ⏳ E4 分割、E5–E7；优化方案与文献见 EXPERIMENT_LOG §7
 
@@ -119,6 +120,10 @@ bash run_train.sh --grid merlin --fold 0 --arch dual --adabn \
 # O3：三向 Hilbert 扫描 + FUE（基于 O2a）
 bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o3 \
   --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
+# E3-O3-R1：O3 + soft-argmax 坐标 L1 + EMD
+bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o3 \
+  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth \
+  --w-coord 0.01 --w-emd 0.2
 # O4a：O3 + 16³ 轻量 attention
 bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o4 \
   --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth

@@ -146,6 +146,10 @@ def main():
     ap.add_argument("--w-mse", type=float, default=0.5)
     ap.add_argument("--w-dice", type=float, default=1.0)
     ap.add_argument("--w-wing", type=float, default=2.0)
+    ap.add_argument("--w-coord", type=float, default=0.0,
+                    help="R1：局部 soft-argmax 坐标 L1 权重（mm）")
+    ap.add_argument("--w-emd", type=float, default=0.0,
+                    help="R1：axis-sliced EMD 正则权重")
     ap.add_argument("--init-filters", type=int, default=32)
     ap.add_argument("--blocks-down", default="1,2,2,4,4")
     ap.add_argument("--seed", type=int, default=42)
@@ -188,7 +192,10 @@ def main():
                         args.merlin_ckpt, args.adabn, hilbert_dims,
                         args.fusion, args.o3, args.o4,
                         args.o4_mamba2, args.o5).to(device)
-    criterion = LandmarkHeatmapLoss(args.w_mse, args.w_dice, args.w_wing).to(device)
+    criterion = LandmarkHeatmapLoss(
+        args.w_mse, args.w_dice, args.w_wing,
+        coord_weight=args.w_coord, emd_weight=args.w_emd,
+        spacing=spacing).to(device)
     if args.arch == "merlin":
         enc = [p for p in model.encoder.parameters() if p.requires_grad]
         dec = [p for n, p in model.named_parameters()
@@ -242,7 +249,7 @@ def main():
         return
 
     writer = SummaryWriter(args.out)
-    fields = ["epoch", "lr", "loss", "sec", "mre", "sdr2", "sdr5", "sdr10"] + \
+    fields = ["epoch", "lr", "loss", "coord", "emd", "sec", "mre", "sdr2", "sdr5", "sdr10"] + \
              [f"mre_{n}" for n in LANDMARKS]
     log_path = f"{args.out}/log.csv"
     start_ep, best, best_ep = 0, float("inf"), -1
@@ -259,6 +266,7 @@ def main():
     for ep in range(start_ep, args.epochs):
         model.train()
         t0, n, acc = time.time(), 0, 0.0
+        acc_coord = acc_emd = 0.0
         for img, pts, exist in train_loader:
             img, pts, exist = img.to(device, non_blocking=True), pts.to(device), exist.to(device)
             R, t = random_affine(img.shape[0], device)
@@ -268,7 +276,8 @@ def main():
 
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.type == "cuda"):
                 logits = model(img_a)
-            loss = criterion(torch.sigmoid(logits.float()), hm, exist)["total"]
+            out = criterion(torch.sigmoid(logits.float()), hm, exist, pts_a)
+            loss = out["total"]
 
             opt.zero_grad(set_to_none=True)
             loss.backward()
@@ -276,13 +285,17 @@ def main():
             opt.step()
 
             acc += loss.item(); n += 1
+            acc_coord += out["coord"].item(); acc_emd += out["emd"].item()
             if args.max_iters and n >= args.max_iters:
                 break
         sched.step()
         dt = time.time() - t0
 
-        row = {"epoch": ep, "lr": opt.param_groups[0]["lr"], "loss": acc / max(n, 1), "sec": dt}
+        row = {"epoch": ep, "lr": opt.param_groups[0]["lr"], "loss": acc / max(n, 1),
+               "sec": dt, "coord": acc_coord / max(n, 1), "emd": acc_emd / max(n, 1)}
         msg = f"ep {ep:3d} loss {row['loss']:.4f} {dt:5.1f}s"
+        if args.w_coord > 0 or args.w_emd > 0:
+            msg += f" | coord {row['coord']:.3f} emd {row['emd']:.3f}"
 
         if (ep + 1) % args.val_interval == 0 or ep == args.epochs - 1:
             m = evaluate(model, val_loader, spacing, args.sigma, device, shape)

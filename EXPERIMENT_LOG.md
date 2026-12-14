@@ -49,6 +49,7 @@ O4（attention / Mamba-2）、O5（六向 Hilbert）、O6（O3 + SimSiam 继续�
 | O4a | O3 + 16³ self-attention | 3.765 | 0.898 | 负；RCA 3.41 → 8.49，停止 |
 | O4b | O3 + Mamba-2（无 attention） | 2.837 | 0.905 | 负；比 O3 fold0 差 0.096，停止 |
 | O5 | O3 + 六向 Hilbert + 可学习权重 | 2.846 | 0.908 | 负；scan 权重全均匀，停止 |
+| E3-O3-R1 | O3 + soft-argmax 坐标 L1 + EMD | — | — | ▶ fold0 运行中（`logs/20261214_121622`） |
 
 ### 0.4 当前判断
 
@@ -280,6 +281,7 @@ norm: [−1000,1000] → [0,1]
 | O4b | O3 + Mamba-2 | 复用 | landmark | 1 | ✅ 负，停止 |
 | O5 | O3 + 六向 Hilbert + 可学习权重 | 复用 | landmark | 1 | ✅ 负，停止 |
 | O6 | O3 + SimSiam 继续预训练 | 2786 | landmark | 3 | ✅ 完成：2.74 ± 0.30 / 0.917；不如 O3，基座仍 O3 |
+| E3-O3-R1 | O3 + soft-argmax 坐标 L1 + EMD | — | landmark | 1→3 | ▶ fold0 运行中 |
 | E4 | O3 encoder | — | root / calc 分割 | 3×2 | 待跑 |
 | E5–E7 | — | — | plane / points / LBBB | — | 后续 |
 
@@ -404,6 +406,7 @@ norm: [−1000,1000] → [0,1]
 | O4b | O3 + Mamba-2 | 126.86M | 2.837（fold0） | 负 |
 | O5 | O3 + 六向 Hilbert + 可学习权重 | 126.97M | 2.846（fold0） | 负；权重均匀 |
 | O6 | O3 + SimSiam 继续预训练 | 126.97M | 2.74 ± 0.30 / 0.917 | 未超过 O3；基座仍 O3 |
+| **E3-O3-R1** | O3 + soft-argmax 坐标 L1 + axis-sliced EMD | 126.97M | ▶ fold0 | 运行中 |
 
 **O3 实现**：三向 Hilbert 序 = 基础序 + 坐标循环旋转 `(x,y,z)→(y,z,x)/(z,x,y)`，
 三个序共享同一 Bi-Mamba v3，输出取均值；FUE 按 SegMamba 公式
@@ -414,6 +417,13 @@ norm: [−1000,1000] → [0,1]
 loss −0.9886，`logs/20261213_213847`）。下游 3 折：2.613 / 3.085 / 2.533 →
 **2.74 ± 0.30 / 0.917**（6.0 h，`20261214_023454` / `045946` / `061218`）。
 fold0 略好、fold1 明显差，**没有理由把基座从 O3 切到 O6**；R1–R5 仍基于 O3。
+
+**E3-O3-R1 实现（2026-12-14）**：在 O3 上只改损失，不改模型/数据/recipe。
+新增 `--w-coord`（GT 邻域局部 soft-argmax 坐标 L1，mm）和 `--w-emd`
+（axis-sliced EMD：三轴边际的 1D Wasserstein-1，按空间对角线归一化）。
+坐标窗口以 GT 为中心（无峰时 loss≈0，不会用早期乱峰给错梯度）；existence mask 只取 +1。
+smoke（4 epoch）：coord 0.005 → 1.40 mm，emd 0.140 → 0.138，loss 0.943 → 0.771；
+fold0 已于 **12:16** 起跑（`logs/20261214_121622`，w_coord=0.01，w_emd=0.2）。
 
 **O4/O5 实现**：
 - `--o4`：stage2（16³，4096 token）后 1 个 4-head attention + MLP，零初始化。
@@ -486,7 +496,7 @@ fold0 略好、fold1 明显差，**没有理由把基座从 O3 切到 O6**；R1�
 
 | 优先级 | ID | 做法 | 依据 | 预期 / 成本 |
 |---|---|---|---|---|
-| P0 | **E3-O3(O6)-R1** | 基座 + 局部 soft-argmax 坐标 L1 + distance-weighted EMD 正则 | EMD 1.77 vs SSE 2.30；soft-argmax 可微 | 0.05–0.2 mm；1 折 2.5 h |
+| P0 | **E3-O3(O6)-R1** | 基座 + 局部 soft-argmax 坐标 L1 + distance-weighted EMD 正则 | EMD 1.77 vs SSE 2.30；soft-argmax 可微 | 0.05–0.2 mm；1 折 2.5 h；**▶ 实际以 E3-O3-R1 跑 fold0** |
 | P1 | **E3-O3(O6)-R2** | 基座粗点 → 每点 ROI patch（64³/96³，1.0–1.5 mm）→ 共享 3D refiner | 下颌骨 1.40 mm；TAVI 两阶段；RCA 最难 | 0.1–0.3 mm；3–5 h |
 | P1 | **E3-O3(O6)-R3** | 基座 5 点 + 两两距离/角度 → GNN/MLP refiner | 胸片/主动脉瓣 GNN | 0.05–0.1 mm；<1 h |
 | P2 | **E3-O3(O6)-R4** | ROI-guided Hilbert token 选择（ROI 裁剪/筛选后再 Hilbert） | AAMamba；Mamba 扫描研究 | 未知；工程量大 |
@@ -555,7 +565,8 @@ fold0 略好、fold1 明显差，**没有理由把基座从 O3 切到 O6**；R1�
 ### 8.2 待确认
 
 1. **O6 基座决策**：O6 2.74 > O3 2.64 → **基座定为 O3**；R1–R5 全部基于 O3。
-2. **R1 细节**：local soft-argmax 窗口大小、EMD 的 sliced 近似、坐标 L1 权重。
+2. **R1 已实现**：GT 中心窗口 13×13×7（体素），`w_coord=0.01`、`w_emd=0.2`；
+   等 fold0 结果再决定是否调权重/窗口。
 3. **R2 细节**：patch 尺寸/分辨率、refiner 是否共享、训练中心用 GT 还是预测。
 4. **R3 细节**：graph 输入是否加热图置信度/局部特征；是否只 refine RCA。
 5. **消融时机**：E3-O1-MIM / E3-O1-HSS / Hilbert-only / 扫描消融等，等最优基座 + R 路线确定后再补。
