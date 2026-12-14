@@ -17,7 +17,7 @@
 **O3（O2a + 三向 Hilbert 扫描 + FUE）是当前最好的 landmark 模型：2.64 ± 0.12 mm / SDR@5 0.924。**
 但它只比单分支 E3-M-SS / E3-SS 的 2.67 好 0.03 mm，落在折间方差内，**不能算显著超过单分支**。
 O4（attention / Mamba-2）、O5（六向 Hilbert）、O6（O3 + SimSiam 继续预训练）、
-R1（coord/EMD）、R2（ROI refiner）都是负结果；**基座锁定 O3。**
+R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）都是负结果；**基座锁定 O3。**
 
 ### 0.2 3 折排行榜（landmark）
 
@@ -51,6 +51,7 @@ R1（coord/EMD）、R2（ROI refiner）都是负结果；**基座锁定 O3。**
 | O5 | O3 + 六向 Hilbert + 可学习权重 | 2.846 | 0.908 | 负；scan 权重全均匀，停止 |
 | E3-O3-R1 | O3 + soft-argmax 坐标 L1 + EMD | 4.340 | 0.810 | 负；比 O3 fold0 差 1.60，停止 |
 | E3-O3-R2 | O3 粗点 + 64³ ROI heatmap refiner | 3.895 | 0.822 | 负；比 O3 2.744 差 1.15，停止 |
+| E3-O3-R3 | O3 5 点 + 距离/角度/置信度 → MLP refiner | 2.788 | 0.930 | 负；比 O3 2.744 差 0.04，停止 |
 
 ### 0.4 当前判断
 
@@ -284,6 +285,7 @@ norm: [−1000,1000] → [0,1]
 | O6 | O3 + SimSiam 继续预训练 | 2786 | landmark | 3 | ✅ 完成：2.74 ± 0.30 / 0.917；不如 O3，基座仍 O3 |
 | E3-O3-R1 | O3 + soft-argmax 坐标 L1 + EMD | — | landmark | 1 | ✅ fold0 4.340；负，停止 |
 | E3-O3-R2 | O3 + 64³ ROI heatmap refiner | — | landmark | 1 | ✅ fold0 3.895；负，停止 |
+| E3-O3-R3 | O3 + 5 点几何/MLP refiner | — | landmark | 1 | ✅ fold0 2.788；负，停止 |
 | E4 | O3 encoder | — | root / calc 分割 | 3×2 | 待跑 |
 | E5–E7 | — | — | plane / points / LBBB | — | 后续 |
 
@@ -346,6 +348,7 @@ norm: [−1000,1000] → [0,1]
 | O6 | SSL `20261213_213847`；fold `20261214_023454` / `20261214_045946` / `20261214_061218` |
 | E3-O3-R1 | `20261214_121622`（fold0，停止） |
 | E3-O3-R2 | refiner `20261214_194409`；eval `logs/r2_eval.json`（fold0，停止） |
+| E3-O3-R3 | `20261214_203436`（extract + train/eval，fold0，停止） |
 
 > `/logs/` 不提交 git；run 目录里的 `log.csv` / `best.pth` / `last.pth` 保留完整指标和权重。
 
@@ -364,6 +367,7 @@ norm: [−1000,1000] → [0,1]
 | O6 | 2.50 | 2.86 | 2.39 | 2.66 | 3.28 |
 | E3-O3-R1（fold0） | 3.09 | 4.89 | 3.33 | 3.81 | 6.52 |
 | E3-O3-R2（fold0） | 4.06 | 4.47 | 4.16 | 2.45 | 4.46 |
+| E3-O3-R3（fold0） | 2.26 | 3.08 | 2.50 | 2.64 | 3.47 |
 | E3-H | 3.83 | 4.90 | 3.91 | 5.16 | 6.25 |
 | E3-H-SS | 3.90 | 4.65 | 4.04 | 5.08 | 6.87 |
 
@@ -380,6 +384,7 @@ norm: [−1000,1000] → [0,1]
 | O5 | 69 / 119 | 2.846 | 0.400 | 0.908 | 0.975 | 2.1 h | 负；停止 |
 | **E3-O3-R1** | 19 / 69 | **4.340** | 0.308 | 0.810 | 0.946 | 0.98 h | 负；coord/EMD 权重过强，停止 |
 | **E3-O3-R2** | — | **3.895** | 0.556 | 0.822 | 0.908 | ~0.2 h | 负；仅 LCA 略好，L/R/N/RCA 变差 |
+| **E3-O3-R3** | — | **2.788** | 0.397 | 0.930 | 0.987 | <0.1 h | 负；R 略好，L/LCA/RCA 变差 |
 
 - O4a：O3 + 16³ attention；RCA 3.41 → 8.49，attention 有害。
 - O4b：O3 + Mamba-2；稳态 46.7 s/epoch，比 O3 fold0 差 0.096，仅与 O2a fold0 持平。
@@ -391,6 +396,9 @@ norm: [−1000,1000] → [0,1]
 - R2（O3 fold0 粗点 + 64³ patch 1.0 mm heatmap refiner）：base 2.744 → refined 3.895；
   SDR@2 0.435→0.556 提高，但 SDR@5 0.924→0.822、SDR@10 0.987→0.908 变差；
   仅 LCA 2.48→2.45 略好，L/R/N/RCA 均变差；说明 refiner 只在少数点有效，整体不可用。
+- R3（O3 粗点 + 两两距离/三视角/置信度 → 2 层 MLP，out-of-fold 训练）：base 2.744 →
+  refined **2.788**；SDR@5 0.924→0.930 略升，SDR@2 0.435→0.397 下降；仅 R 3.17→3.08
+  略好，L/LCA/RCA 变差；整体无增益。
 
 ### 6.5 结果解读
 
@@ -408,6 +416,8 @@ norm: [−1000,1000] → [0,1]
 10. **R2 简单 ROI refiner 不可用**：3.895 vs base 2.744；仅 LCA 2.45（−0.03）略好，
     L/R/N/RCA 均变差。refiner 的验证集 L/R 偏移 std ~6 mm，泛化不足；
     在训练集上能跟踪平移，但换病例后过拟合。
+11. **R3 5 点几何 refiner 也无增益**：2.788 vs base 2.744；仅 R 略好，L/LCA/RCA 变差；
+    说明 O3 的坐标几何误差主要来自图像信息缺失/检测错误，纯坐标后处理救不了。
 
 ---
 
@@ -427,6 +437,7 @@ norm: [−1000,1000] → [0,1]
 | O6 | O3 + SimSiam 继续预训练 | 126.97M | 2.74 ± 0.30 / 0.917 | 未超过 O3；基座仍 O3 |
 | **E3-O3-R1** | O3 + soft-argmax 坐标 L1 + axis-sliced EMD | 126.97M | 4.340（fold0） | 负；权重可能过强，停止 |
 | **E3-O3-R2** | O3 粗点 + 64³ patch 1.0mm heatmap refiner | +refiner | 3.895（fold0） | 负；仅 LCA 略好，停止 |
+| **E3-O3-R3** | O3 5 点几何 + MLP refiner（out-of-fold 训练） | +MLP | 2.788（fold0） | 负；仅 R 略好，停止 |
 
 **O3 实现**：三向 Hilbert 序 = 基础序 + 坐标循环旋转 `(x,y,z)→(y,z,x)/(z,x,y)`，
 三个序共享同一 Bi-Mamba v3，输出取均值；FUE 按 SegMamba 公式
@@ -468,6 +479,17 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
   L/R/N/RCA 均变差。refiner 验证集 L/R 偏移 std ~6 mm，泛化不足。
 - 结论：**简单 64³ ROI refiner 不可用，R2 判负，停止**；不再补 3 折。
 
+**E3-O3-R3 实现与结果（2026-12-14）**：`valve_train/graph_refine.py`。
+- extract：fold0 train 的 O3 预测来自 fold1/fold2 模型（63+60=123 例，out-of-fold，无泄漏）；
+  fold0 val 来自 fold0 模型（67 例）。保存 world 坐标、GT、existence、heatmap 峰值置信度。
+- 特征：5 点相对质心坐标（15）+ 两两距离（10）+ 10 个三元组的三视角角度（30）+
+  置信度（5）+ mask（5）= 65 维；MLP 65→128→128→15，末层零初始化。
+- 训练：smooth L1 + 0.1 pairwise distance 一致性；300 epoch；内部 val（每 5 例留 1）最好
+  2.663 @ep30；98 例训练 / 67 例评估。
+- 结果：base 2.7445 → refined **2.7884**；SDR@5 0.924→0.930，SDR@2 0.435→0.397；
+  逐点：L 2.19→2.26 / R 3.17→3.08 / N 2.49→2.50 / LCA 2.48→2.64 / RCA 3.41→3.47。
+- 结论：**R3 无增益，判负，停止**；纯坐标后处理救不了检测错误。`logs/20261214_203436`。
+
 **O4/O5 实现**：
 - `--o4`：stage2（16³，4096 token）后 1 个 4-head attention + MLP，零初始化。
 - `--o4-mamba2`：O3 + Mamba-2（无 attention），每序正/反各一次；只加载 downsample/GSC/MLP。
@@ -487,6 +509,8 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
    先降权重做小规模诊断，不能直接上 3 折。
 10. **R2 ROI refiner 不是“裁 patch 再训个小 U-Net”这么简单**：当前 98 例训练数据下，
     refiner 在训练集能跟踪平移，但换病例后 L/R 偏移 std ~6 mm；仅 LCA 略好，整体 3.895 负。
+11. **纯坐标后处理（R3）也无效**：2.788 vs 2.744；O3 的主要误差是检测/图像层面的错，
+    不是 5 点几何约束能修正的。连续三个后处理路线（R1/R2/R3）均已判负。
 
 ### 7.3 文献调研
 
@@ -545,7 +569,7 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 |---|---|---|---|---|
 | P0 | **E3-O3-R1** | 基座 + 局部 soft-argmax 坐标 L1 + distance-weighted EMD 正则 | EMD 1.77 vs SSE 2.30；soft-argmax 可微 | fold0 **4.340 负**；需降权重重试或放弃 |
 | P1 | **E3-O3-R2** | 基座粗点 → 每点 ROI patch（64³/96³，1.0–1.5 mm）→ 共享 3D refiner | 下颌骨 1.40 mm；TAVI 两阶段；RCA 最难 | fold0 **3.895 负**；简单 refiner 泛化不足 |
-| P1 | **E3-O3-R3** | 基座 5 点 + 两两距离/角度 → GNN/MLP refiner | 胸片/主动脉瓣 GNN | 0.05–0.1 mm；<1 h |
+| P1 | **E3-O3-R3** | 基座 5 点 + 两两距离/角度 → GNN/MLP refiner | 胸片/主动脉瓣 GNN | fold0 **2.788 负**；纯坐标后处理无增益 |
 | P2 | **E3-O3-R4** | ROI-guided Hilbert token 选择（ROI 裁剪/筛选后再 Hilbert） | AAMamba；Mamba 扫描研究 | 未知；工程量大 |
 | P3 | **E3-O3-R5** | DINO-style multi-crop / JEPA | FM-HCT / SPECTRE / 3DINO | 算力很高；后置 |
 
@@ -583,9 +607,10 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 
 1. **E3-O3-R1**：fold0 4.340 负；降权 25 ep 诊断也无增益；停（除非跑完整 300 ep）；
 2. **E3-O3-R2**：fold0 3.895 负；简单 64³ ROI refiner 泛化不足，停；
-3. **E3-O3-R3**：下一个尝试（5 点 graph/MLP refiner，<1 h）；
+3. **E3-O3-R3**：fold0 2.788 负；纯坐标后处理无增益，停；
 4. **E3-O3-R4**：R2 未证明 ROI 有效，暂缓；
 5. **E3-O3-R5**：最后，且需要多卡/长时间预算。
+6. **R1–R3 均负**：后处理路线基本走完，下一步转 E4 分割或重新考虑 O3 自身的检测上限。
 
 判定统一：先 1 折筛选；R1/R3 相对当前基座 fold0 至少 −0.05～−0.08 mm、R2 至少 −0.12 mm
 才算有信号，再补 3 折；否则停止该路线。不要一次上多个变量。
@@ -615,7 +640,7 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 2. **E3-O3-R1 结果**：fold0 4.340 负；降权 25 ep 诊断 ep24 3.425 vs O3 3.346，无增益；停。
 3. **E3-O3-R2 结果**：fold0 3.895 负（仅 LCA 略好）；简单 64³ heatmap refiner 泛化不足，停。
    若重试，需用 O3 out-of-fold 预测中心 + 更强正则，而不是随机 jitter。
-4. **E3-O3-R3 细节**：graph 输入是否加热图置信度/局部特征；是否只 refine RCA。
+4. **E3-O3-R3 结果**：fold0 2.788 负；仅 R 略好。纯坐标后处理无效；R4 暂缓，下一步 E4 或停。
 5. **消融时机**：E3-O1-MIM / E3-O1-HSS / Hilbert-only / 扫描消融等，等最优基座 + R 路线确定后再补。
 
 ---
@@ -691,6 +716,7 @@ valve_train/
 ├── train.py                landmark 热图训练
 ├── seg.py                  root / calc 分割
 ├── refine.py               R2 两阶段 ROI refiner（precompute/train/eval）
+├── graph_refine.py         R3 5 点几何 MLP refiner（out-of-fold O3 预测）
 └── data.py / losses.py
 run_ssl.sh / run_train.sh / run_seg.sh
 Merlin/                     Merlin 官方代码与 release checkpoint
