@@ -25,7 +25,7 @@
 - 🛑 O4 路线停止：attention 3.765 / Mamba-2 2.837，均不如 O3 fold0 2.741
 - ✅ O5 fold 0：**2.846 mm / SDR@5 0.908**（六向 Hilbert + 可学习权重，比 O3 fold0 差 0.105 → 负结果，停止补折）
 - ✅ O6 下游 3 折：**2.74 ± 0.30 mm / SDR@5 0.917**（O3 + SimSiam 继续预训练；未超过 O3，基座仍 O3）
-- ▶ E3-O3-R1 fold0 运行中：O3 + soft-argmax 坐标 L1 + EMD（`logs/20261214_121622`）
+- ✅ E3-O3-R1 fold 0：**4.340 mm / SDR@5 0.810**（coord L1 + EMD，当前权重下明显变差 → 停止）
 - 📚 E3-O3-R1–R5 后续路线（文献调研）见 EXPERIMENT_LOG §7；基座已定为 O3
 - ⏳ E4 分割、E5–E7；优化方案与文献见 EXPERIMENT_LOG §7
 
@@ -60,7 +60,7 @@
 O3（三向 Hilbert + FUE）3 折 **2.64 ± 0.12 / SDR@5 0.924**，为当前均值最低；
 但仅比单分支 E3-M-SS / E3-SS 的 2.67 好 0.03，fold 2 略差，优势在噪声内。
 O4a（O3 + 16³ attention）3.765、O4b（O3 + Mamba-2）2.837、O5（六向 Hilbert）2.846、
-O6（O3 + SimSiam 继续预训练）2.74，均不如 O3；O4/O5/O6 路线停止。
+O6（O3 + SimSiam 继续预训练）2.74、R1（coord L1 + EMD）4.340，均不如 O3；O4/O5/O6/R1 路线停止。
 当前最优仍是 **O3 2.64 ± 0.12 / SDR@5 0.924**。
 
 ## 环境
