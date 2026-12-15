@@ -31,8 +31,7 @@ from valve_train.losses import LandmarkHeatmapLoss
 # ------------------------------------------------------------------ 模型
 def build_model(arch: str, out_channels: int, init_filters: int, blocks_down,
                 merlin_ckpt=None, adabn=False, hilbert_dims=(16, 32, 64, 128),
-                fusion="bottleneck", o3=False, o4=False, o4b=False, o5=False,
-                r4=False):
+                fusion="bottleneck", o3=False):
     if arch == "segresnet":
         from monai.networks.nets import SegResNetDS
         return SegResNetDS(spatial_dims=3, in_channels=1, out_channels=out_channels,
@@ -44,8 +43,7 @@ def build_model(arch: str, out_channels: int, init_filters: int, blocks_down,
     if arch == "dual":
         from valve_train.merlin_net import MerlinUNet, load_encoder_ckpt
         model = MerlinUNet(out_channels, ckpt=None, adabn=adabn, dual=True,
-                           hilbert_dims=hilbert_dims, fusion=fusion,
-                           o3=o3, o4=o4, o4b=o4b, o5=o5, r4=r4)
+                           hilbert_dims=hilbert_dims, fusion=fusion, o3=o3)
         if merlin_ckpt:
             load_encoder_ckpt(model, merlin_ckpt)
         return model
@@ -128,14 +126,6 @@ def main():
                     help="dual 融合：bottleneck=只融合 8³；multi=多尺度 gated 融合（O2a）")
     ap.add_argument("--o3", action="store_true",
                     help="O3：在 O2a 上把 Hilbert 分支改为三向 Hilbert 扫描 + FUE")
-    ap.add_argument("--o4", action="store_true",
-                    help="O4a：O3 + 16³ stage 的轻量 attention（6 个 Mamba 层后插 1 个）")
-    ap.add_argument("--o4-mamba2", action="store_true",
-                    help="O4b：O3 的 Bi-Mamba v3 换成 Mamba2，不加 attention（需 mamba-merlin2）")
-    ap.add_argument("--o5", action="store_true",
-                    help="O5：六向 Hilbert 扫描（6 个坐标置换）+ 可学习扫描权重，基于 O3")
-    ap.add_argument("--r4", action="store_true",
-                    help="R4：O3 + 固定 120mm 瓣膜 ROI 裁剪后再走 Hilbert 扫描")
     ap.add_argument("--enc-lr", type=float, default=1e-5, help="merlin 编码器 lr（解码器用 --lr）")
     ap.add_argument("--epochs", type=int, default=300)
     ap.add_argument("--batch", type=int, default=4)
@@ -149,10 +139,6 @@ def main():
     ap.add_argument("--w-mse", type=float, default=0.5)
     ap.add_argument("--w-dice", type=float, default=1.0)
     ap.add_argument("--w-wing", type=float, default=2.0)
-    ap.add_argument("--w-coord", type=float, default=0.0,
-                    help="R1：局部 soft-argmax 坐标 L1 权重（mm）")
-    ap.add_argument("--w-emd", type=float, default=0.0,
-                    help="R1：axis-sliced EMD 正则权重")
     ap.add_argument("--init-filters", type=int, default=32)
     ap.add_argument("--blocks-down", default="1,2,2,4,4")
     ap.add_argument("--seed", type=int, default=42)
@@ -162,9 +148,8 @@ def main():
     hilbert_dims = tuple(int(v) for v in args.hilbert_dims.split(","))
     if len(hilbert_dims) != 4:
         ap.error("--hilbert-dims 需要 4 个整数，如 48,96,192,384")
-    if (args.o3 or args.o4 or args.o4_mamba2 or args.o5 or args.r4) and \
-            (args.arch != "dual" or args.fusion != "multi"):
-        ap.error("--o3/--o4/--o4-mamba2/--o5/--r4 基于 O2a：需要 --arch dual --fusion multi")
+    if args.o3 and (args.arch != "dual" or args.fusion != "multi"):
+        ap.error("--o3 基于 O2a：需要 --arch dual --fusion multi")
 
     torch.manual_seed(args.seed)
     torch.backends.cudnn.benchmark = True
@@ -193,12 +178,8 @@ def main():
     model = build_model(args.arch, len(LANDMARKS), args.init_filters,
                         [int(v) for v in args.blocks_down.split(",")],
                         args.merlin_ckpt, args.adabn, hilbert_dims,
-                        args.fusion, args.o3, args.o4,
-                        args.o4_mamba2, args.o5, args.r4).to(device)
-    criterion = LandmarkHeatmapLoss(
-        args.w_mse, args.w_dice, args.w_wing,
-        coord_weight=args.w_coord, emd_weight=args.w_emd,
-        spacing=spacing).to(device)
+                        args.fusion, args.o3).to(device)
+    criterion = LandmarkHeatmapLoss(args.w_mse, args.w_dice, args.w_wing).to(device)
     if args.arch == "merlin":
         enc = [p for p in model.encoder.parameters() if p.requires_grad]
         dec = [p for n, p in model.named_parameters()
@@ -252,7 +233,7 @@ def main():
         return
 
     writer = SummaryWriter(args.out)
-    fields = ["epoch", "lr", "loss", "coord", "emd", "sec", "mre", "sdr2", "sdr5", "sdr10"] + \
+    fields = ["epoch", "lr", "loss", "sec", "mre", "sdr2", "sdr5", "sdr10"] + \
              [f"mre_{n}" for n in LANDMARKS]
     log_path = f"{args.out}/log.csv"
     start_ep, best, best_ep = 0, float("inf"), -1
@@ -269,7 +250,6 @@ def main():
     for ep in range(start_ep, args.epochs):
         model.train()
         t0, n, acc = time.time(), 0, 0.0
-        acc_coord = acc_emd = 0.0
         for img, pts, exist in train_loader:
             img, pts, exist = img.to(device, non_blocking=True), pts.to(device), exist.to(device)
             R, t = random_affine(img.shape[0], device)
@@ -279,8 +259,7 @@ def main():
 
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.type == "cuda"):
                 logits = model(img_a)
-            out = criterion(torch.sigmoid(logits.float()), hm, exist, pts_a)
-            loss = out["total"]
+            loss = criterion(torch.sigmoid(logits.float()), hm, exist)["total"]
 
             opt.zero_grad(set_to_none=True)
             loss.backward()
@@ -288,17 +267,13 @@ def main():
             opt.step()
 
             acc += loss.item(); n += 1
-            acc_coord += out["coord"].item(); acc_emd += out["emd"].item()
             if args.max_iters and n >= args.max_iters:
                 break
         sched.step()
         dt = time.time() - t0
 
-        row = {"epoch": ep, "lr": opt.param_groups[0]["lr"], "loss": acc / max(n, 1),
-               "sec": dt, "coord": acc_coord / max(n, 1), "emd": acc_emd / max(n, 1)}
+        row = {"epoch": ep, "lr": opt.param_groups[0]["lr"], "loss": acc / max(n, 1), "sec": dt}
         msg = f"ep {ep:3d} loss {row['loss']:.4f} {dt:5.1f}s"
-        if args.w_coord > 0 or args.w_emd > 0:
-            msg += f" | coord {row['coord']:.3f} emd {row['emd']:.3f}"
 
         if (ep + 1) % args.val_interval == 0 or ep == args.epochs - 1:
             m = evaluate(model, val_loader, spacing, args.sigma, device, shape)

@@ -4,37 +4,23 @@
 编码器为 **Merlin I3ResNet（CNN）+ HilbertMamba（3D Hilbert 曲线 + Bi-Mamba）双分支**，
 先在 2786 例无标注 CTA 上做自监督预训练，再在 420 例 huaxi GT 上做 3 折下游微调。
 
-## 当前进度
+## 当前结论（2026-12-15）
 
-- ✅ 基线：E0 SegResNetDS、E2 Merlin release、E3-M（旧 E3b SimMIM）、E3-M-SS（旧 E3c SimSiam）、B1–B5
-- ✅ E3 SimMIM 预训练：`logs/20261208_132657/encoder_dual.pth`（3.2 h）
-- ✅ E3 下游 3 折：**3.02 ± 0.17 mm / SDR@5 0.913**（低于 E2 / E3-M / E3-M-SS）
-- ✅ E3-SS SimSiam 预训练：`logs/20261208_235341/encoder_dual.pth`（3.5 h）
-- ✅ E3-SS 下游 3 折：**2.67 ± 0.18 mm / SDR@5 0.914**（与 E3-M-SS 持平）
-- ✅ E3-H SimMIM 预训练：`logs/20261210_004053/encoder_hilbert.pth`（0.8 h）
-- ✅ E3-H 下游 3 折：**4.83 ± 0.19 mm / SDR@5 0.642**（Hilbert-only 明显弱）
-- ✅ E3-H-SS SimSiam 预训练：`logs/20261210_175500/encoder_hilbert.pth`（0.9 h）
-- ✅ E3-H-SS 下游 3 折：**4.94 ± 0.11 mm / SDR@5 0.647**（与 E3-H 持平）
-- ✅ O1 预训练完成：`logs/20261210_210608/encoder_dual.pth`（5.0 h，loss −0.9784）
-- ✅ O1 下游 3 折：**3.03 ± 0.21 mm / SDR@5 0.904**（低于 E3-SS 2.67；参数恢复无增益，下一步 O2）
-- ✅ O2a 下游 3 折：**2.78 ± 0.06 mm / SDR@5 0.918**（multi 融合 + E3-SS 编码器，11.1 h）
-- ✅ O2b 下游 3 折：**2.82 ± 0.11 mm / SDR@5 0.914**（multi 融合 + O1 编码器，10.9 h）
-- ✅ O3 下游 3 折：**2.64 ± 0.12 mm / SDR@5 0.924**（O2a + 三向 Hilbert + FUE，6.9 h；比 O2a 三折全改善）
-- ✅ O4a fold 0：**3.765 mm / SDR@5 0.898**（O3 + 16³ attention，比 O3 差 1.02 → 负结果，停止补折）
-- ✅ O4b fold 0：**2.837 mm / SDR@5 0.905**（O3 + Mamba-2，比 O3 fold0 差 0.096 → 停止补折）
-- 🛑 O4 路线停止：attention 3.765 / Mamba-2 2.837，均不如 O3 fold0 2.741
-- ✅ O5 fold 0：**2.846 mm / SDR@5 0.908**（六向 Hilbert + 可学习权重，比 O3 fold0 差 0.105 → 负结果，停止补折）
-- ✅ O6 下游 3 折：**2.74 ± 0.30 mm / SDR@5 0.917**（O3 + SimSiam 继续预训练；未超过 O3，基座仍 O3）
-- ✅ E3-O3-R1 fold 0：**4.340 mm / SDR@5 0.810**（coord L1 + EMD，当前权重下明显变差 → 停止）；
-  降权 25 ep 诊断 ep24 3.425（O3 同 epoch 3.346），不再崩但无增益，待定是否跑完整 300 ep
-- ✅ E3-O3-R2 fold 0：**3.895 mm / SDR@5 0.822**（64³ ROI heatmap refiner；仅 LCA 略好 → 负，停止）
-- ✅ E3-O3-R3 fold 0：**2.788 mm / SDR@5 0.930**（5 点几何 MLP refiner；比 O3 2.744 略差 → 负，停止）
-- ✅ E3-O3-R4 下游 3 折：**2.73 ± 0.13 mm / SDR@5 0.907**（120mm ROI 裁剪后再走 Hilbert；不如 O3）
-- 📚 E3-O3-R1–R5 后续路线（文献调研）见 EXPERIMENT_LOG §7；基座已定为 O3
-- ⏳ E4 分割、E5–E7；优化方案与文献见 EXPERIMENT_LOG §7
-
-完整实验矩阵、配方和记录见 **[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)**；
-旧 v0.22 日志归档在 [docs/EXPERIMENT_LOG_v0.22_archive.md](docs/EXPERIMENT_LOG_v0.22_archive.md)。
+1. **当前最优是 O3**：O2a + 三向 Hilbert 扫描 + FUE，3 折 **2.64 ± 0.12 mm / SDR@5 0.924**。
+   但只比单分支 E3-M-SS / E3-SS 的 **2.67** 好 0.03 mm，fold 2 反而略差，**优势在折间噪声内**。
+2. **双分支没有稳定超过单分支**：E3-SS = E3-M-SS = 2.67；SimSiam 比 SimMIM 好 0.35 mm（3.02→2.67）；
+   Hilbert-only ≈ 4.9 mm，明显弱。
+3. **优化路线全部为负**（均不如 O3）：
+   - O1 参数恢复：3.03（3 折）
+   - O2a / O2b 多尺度融合：2.78 / 2.82（3 折）
+   - O4a attention：3.765（fold0）；O4b Mamba-2：2.837（fold0）
+   - O5 六向 Hilbert：2.846（fold0）
+   - O6 O3 + SimSiam 继续预训练：2.74（3 折）
+   - R1 coord L1 + EMD：4.340（fold0）；R2 ROI heatmap refiner：3.895（fold0）
+   - R3 5 点几何 refiner：2.788（fold0）；R4 120mm ROI 裁剪：2.73（3 折）
+4. **代码已回退到 O3 状态**（git `11a83f6`）：O4/O5/O6/R1–R4 的代码与脚本已移除，
+   仅保留实验记录；当前可用模型参数为 `--o3 --fusion multi`。
+5. 下一步：**E4 分割**（O3 编码器），然后 E5–E7。
 
 ## 结果速览（landmark，3 折均值）
 
@@ -60,15 +46,8 @@
 | B4 | Merlin scratch | 3.40 ± 0.38 | 0.894 |
 | B5 | Dual scratch | 3.22 ± 0.62 | 0.888 |
 
+单折筛选（未补折）：O4a 3.765、O4b 2.837、O5 2.846、R1 4.340、R2 3.895、R3 2.788（均为 fold0）。
 归档分割：root 整卷 Dice 0.948，calc 滑窗 Dice 0.687。
-当前 E3 / E3-SS / E3-H / E3-H-SS / O1 / O2a / O2b / O3 / O6 / R4 均已出结果。
-O3（三向 Hilbert + FUE）3 折 **2.64 ± 0.12 / SDR@5 0.924**，为当前均值最低；
-但仅比单分支 E3-M-SS / E3-SS 的 2.67 好 0.03，fold 2 略差，优势在噪声内。
-O4a（O3 + 16³ attention）3.765、O4b（O3 + Mamba-2）2.837、O5（六向 Hilbert）2.846、
-O6（O3 + SimSiam 继续预训练）2.74、R1（coord L1 + EMD）4.340、R2（ROI refiner）3.895、
-R3（5 点几何 refiner）2.788、R4（120mm ROI 裁剪后再走 Hilbert）2.73，均不如 O3；
-O4/O5/O6/R1/R2/R3/R4 路线停止。
-当前最优仍是 **O3 2.64 ± 0.12 / SDR@5 0.924**。
 
 ## 环境
 
@@ -94,7 +73,7 @@ export VALVE_WORK=~/program/CTA-Foudation-model/work/prep   # 420 下游 + 2786 
 ```
 valve_prep/                 数据处理（index / localize / crop / targets / split）
 valve_train/
-├── merlin_net.py           Merlin I3ResNet + 解码器；dual / scratch
+├── merlin_net.py           Merlin I3ResNet + 解码器；dual / scratch / multi 融合 / O3
 ├── hilbert_mamba.py        HilbertMamba 编码器；HilbertUNet（Hilbert-only）
 ├── ssl.py                  SimMIM / SimSiam 自监督
 ├── train.py                landmark 热图训练
@@ -110,41 +89,21 @@ docs/                      归档日志
 ## 快速开始
 
 ```bash
-# E3 双分支 SimMIM（默认 100 ep × 100 iter，mask 0.75）
-bash run_ssl.sh
-# E3-SS 双分支 SimSiam
-bash run_ssl.sh --objective simsiam
-# O6：O3 架构 + SimSiam 继续预训练
-bash run_ssl.sh --objective simsiam --o3 \
-  --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-# E3-H / E3-H-SS（Hilbert-only）
-ARCH=hilbert bash run_ssl.sh
-ARCH=hilbert bash run_ssl.sh --objective simsiam
+# 预训练
+bash run_ssl.sh                    # E3 双分支 SimMIM
+bash run_ssl.sh --objective simsiam  # E3-SS 双分支 SimSiam
+ARCH=hilbert bash run_ssl.sh       # E3-H
+ARCH=hilbert bash run_ssl.sh --objective simsiam  # E3-H-SS
 
-# 下游 landmark（用预训练编码器初始化）
-bash run_train.sh --grid merlin --fold 0 --arch dual --adabn \
-  --merlin-ckpt logs/<TS>/encoder_dual.pth
-# O3：三向 Hilbert 扫描 + FUE（基于 O2a）
+# 下游 landmark：O3（当前最优）
 bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o3 \
   --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-# E3-O3-R1：O3 + soft-argmax 坐标 L1 + EMD
-bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o3 \
-  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth \
-  --w-coord 0.01 --w-emd 0.2
-# E3-O3-R4：O3 + 120mm 瓣膜 ROI 裁剪后再走 Hilbert
-bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --r4 \
-  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-# O4a：O3 + 16³ 轻量 attention
-bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o4 \
-  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-# O5：六向 Hilbert 扫描 + 可学习扫描权重
-bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o5 \
-  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-# 下游分割
-bash run_seg.sh --target root --arch dual --adabn \
-  --merlin-ckpt logs/<TS>/encoder_dual.pth
-bash run_seg.sh --target calc --arch dual --adabn \
-  --merlin-ckpt logs/<TS>/encoder_dual.pth \
+
+# 下游分割：O3 编码器
+bash run_seg.sh --target root --arch dual --adabn --fusion multi --o3 \
+  --merlin-ckpt logs/20261208_235341/encoder_dual.pth
+bash run_seg.sh --target calc --arch dual --adabn --fusion multi --o3 \
+  --merlin-ckpt logs/20261208_235341/encoder_dual.pth \
   --patch 64,64,32 --w-bce 0.1 --sw --val-interval 20
 ```
 

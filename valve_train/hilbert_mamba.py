@@ -89,51 +89,33 @@ class MambaLayer(nn.Module):
     """
 
     def __init__(self, dim, d_state=16, d_conv=4, expand=2,
-                 num_slices=None, hilbertMaps=None, scan="bi", mamba2=False,
-                 learn_scan=False):
+                 num_slices=None, hilbertMaps=None, scan="bi"):
         super().__init__()
-        assert scan in ("bi", "tri", "six"), f"scan={scan}"
+        assert scan in ("bi", "tri"), f"scan={scan}"
         self.dim = dim
         self.scan = scan
-        self.mamba2 = mamba2
-        self.learn_scan = learn_scan
-        n_scan = {"bi": 1, "tri": 3, "six": 6}[scan]
-        self.scan_logits = nn.Parameter(torch.zeros(n_scan)) if learn_scan else None
-        # Mamba2 内部自带 LayerNorm；Mamba1 v3 不带，由本层先 norm
-        self.norm = nn.Identity() if mamba2 else nn.LayerNorm(dim)
+        self.norm = nn.LayerNorm(dim)
         self.hilbertMaps = hilbertMaps
         self.forward_indices = {}
         self.inverse_indices = {}
-        if mamba2:
-            from mamba_ssm import Mamba2
-            self.mamba = Mamba2(
-                d_model=dim,
-                d_state=64,
-                d_conv=d_conv,
-                expand=expand,
-                headdim=min(64, dim),
-            )
-        else:
-            self.mamba = Mamba(
-                d_model=dim,
-                d_state=d_state,
-                d_conv=d_conv,
-                expand=expand,
-                bimamba_type="v3",
-                nslices=num_slices,
-            )
+        self.mamba = Mamba(
+            d_model=dim,
+            d_state=d_state,
+            d_conv=d_conv,
+            expand=expand,
+            bimamba_type="v3",
+            nslices=num_slices,
+        )
 
     @staticmethod
     def _rotate(p, r):
         x, y, z = p
-        # 6 个坐标置换：3 个循环旋转 + 3 个轴交换（仍都是 Hilbert 序）
-        return ((x, y, z), (y, z, x), (z, x, y),
-                (x, z, y), (y, x, z), (z, y, x))[r]
+        return (y, z, x) if r == 1 else (z, x, y)
 
     def _get_indices(self, side, device):
         if side not in self.forward_indices:
             mapping = self.hilbertMaps[side]
-            n_scan = {"bi": 1, "tri": 3, "six": 6}[self.scan]
+            n_scan = 3 if self.scan == "tri" else 1
             ps, pinvs = [], []
             for r in range(n_scan):
                 pts = mapping if r == 0 else [self._rotate(p, r) for p in mapping]
@@ -160,20 +142,10 @@ class MambaLayer(nn.Module):
         outs = []
         for p, p_inv in zip(ps, pinvs):
             seq = x_flat[:, :, p].transpose(-1, -2)      # (B,L,C)
-            if self.mamba2:                              # Mamba2 无双向，正反各跑一次
-                out = 0.5 * (self.mamba(seq)
-                             + self.mamba(seq.flip(1)).flip(1))
-            else:
-                out = self.mamba(self.norm(seq))
+            out = self.mamba(self.norm(seq))
             out = out.transpose(-1, -2)[:, :, p_inv]     # (B,C,L)
             outs.append(out.view(b, c, side, side, side))
-        stacked = torch.stack(outs)                      # (N,B,C,D,H,W)
-        if self.scan_logits is not None:
-            w = torch.softmax(self.scan_logits, dim=0).view(-1, 1, 1, 1, 1, 1)
-            out = (stacked * w).sum(0)
-        else:
-            out = stacked.mean(0)
-        return out + x
+        return torch.stack(outs).mean(0) + x
 
 
 def _fue(x):
@@ -181,39 +153,6 @@ def _fue(x):
     p = torch.sigmoid(x.mean(dim=1, keepdim=True))
     u = -(p * torch.log(p.clamp_min(1e-6)))
     return x * (2.0 - u)
-
-
-class HilbertAttention(nn.Module):
-    """16³ stage 的轻量全局 attention（O4）。
-
-    只在 16³（4096 token）上做 full attention，64³/32³ 仍走 Mamba；
-    6 个 Mamba 层之后插 1 个 attention 块，比例约 6:1。
-    out_proj / MLP 末层零初始化：训练起点严格等于 O3。
-    """
-
-    def __init__(self, dim, heads=4, mlp_ratio=2, side=16):
-        super().__init__()
-        self.norm1 = nn.LayerNorm(dim)
-        self.attn = nn.MultiheadAttention(dim, heads, batch_first=True)
-        self.norm2 = nn.LayerNorm(dim)
-        self.mlp = nn.Sequential(
-            nn.Linear(dim, dim * mlp_ratio), nn.GELU(),
-            nn.Linear(dim * mlp_ratio, dim))
-        self.pos = nn.Parameter(torch.zeros(1, side ** 3, dim))
-        nn.init.trunc_normal_(self.pos, std=0.02)
-        nn.init.zeros_(self.attn.out_proj.weight)
-        nn.init.zeros_(self.attn.out_proj.bias)
-        nn.init.zeros_(self.mlp[2].weight)
-        nn.init.zeros_(self.mlp[2].bias)
-
-    def forward(self, x):
-        b, c = x.shape[:2]
-        t = x.flatten(2).transpose(1, 2)                 # (B, L, C)
-        t = t + self.pos[:, :t.shape[1]]
-        a = self.norm1(t)
-        t = t + self.attn(a, a, a, need_weights=False)[0]
-        t = t + self.mlp(self.norm2(t))
-        return t.transpose(1, 2).reshape(b, c, *x.shape[2:])
 
 
 class MlpChannel(nn.Module):
@@ -256,14 +195,10 @@ class GSC(nn.Module):
 
 class MambaEncoder(nn.Module):
     def __init__(self, in_chans=1, depths=(2, 2, 2, 2), dims=(16, 32, 64, 128),
-                 hilbertMaps=None, scan="bi", fue=False, attn=False,
-                 mamba2=False, learn_scan=False):
+                 hilbertMaps=None, scan="bi", fue=False):
         super().__init__()
         self.hilbertMaps = hilbertMaps
         self.fue = fue
-        self.mamba2 = mamba2
-        self.learn_scan = learn_scan
-        self.token_attn = HilbertAttention(dims[2]) if attn else None
         self.downsample_layers = nn.ModuleList()
         self.downsample_layers.append(
             nn.Sequential(nn.Conv3d(in_chans, dims[0], kernel_size=7, stride=2,
@@ -281,8 +216,7 @@ class MambaEncoder(nn.Module):
             self.gscs.append(GSC(dims[i]))
             self.stages.append(nn.Sequential(*[
                 MambaLayer(dim=dims[i], num_slices=num_slices_list[i],
-                           hilbertMaps=hilbertMaps, scan=scan, mamba2=mamba2,
-                           learn_scan=learn_scan)
+                           hilbertMaps=hilbertMaps, scan=scan)
                 for _ in range(depths[i])]))
 
         self.out_indices = (0, 1, 2, 3)
@@ -297,8 +231,6 @@ class MambaEncoder(nn.Module):
             x = self.downsample_layers[i](x)
             x = self.gscs[i](x)
             x = self.stages[i](x)
-            if self.token_attn is not None and i == 2:
-                x = self.token_attn(x)
             if i in self.out_indices:
                 x_out = getattr(self, f"norm{i}")(x)
                 x_out = self.mlps[i](x_out)
@@ -316,45 +248,17 @@ class HilbertBranch(nn.Module):
     """
 
     def __init__(self, in_chans=1, dims=(16, 32, 64, 128), depths=(2, 2, 2, 2),
-                 size=128, scan="bi", fue=False, attn=False, mamba2=False,
-                 learn_scan=False, roi=False):
+                 size=128, scan="bi", fue=False):
         super().__init__()
         self.size = int(size)
-        self.roi = roi
         maps = Hilbert3DMapper(sides=(64, 32, 16, 8)).hilbert3dMaps
         self.encoder = MambaEncoder(in_chans, depths=tuple(depths),
                                     dims=tuple(dims), hilbertMaps=maps,
-                                    scan=scan, fue=fue, attn=attn, mamba2=mamba2,
-                                    learn_scan=learn_scan)
+                                    scan=scan, fue=fue)
         self.out_dim = dims[-1]
 
-    def _roi_crop(self, x):
-        """固定瓣膜 ROI：输入体素中心 ±(40,40,20) vox = 120 mm 立方体 → 128³。
-
-        数据裁剪以心脏/主动脉根为中心，GT 5 点相对体素中心的最大偏移 < 47 mm，
-        120 mm ROI 覆盖 100% 标注（无 GT 泄漏；只依赖预处理约定）。
-        """
-        B, _, X, Y, Z = x.shape
-        dev, dt = x.device, x.dtype
-        cx, cy, cz = (X - 1) / 2.0, (Y - 1) / 2.0, (Z - 1) / 2.0
-        hx, hy, hz = 40.0, 40.0, 20.0
-        u = torch.linspace(-1.0, 1.0, self.size, device=dev, dtype=dt)
-        gx = cx + u * hx
-        gy = cy + u * hy
-        gz = cz + u * hz
-        GX, GY, GZ = torch.meshgrid(gx, gy, gz, indexing="ij")
-        nx = 2.0 * GX / (X - 1) - 1.0
-        ny = 2.0 * GY / (Y - 1) - 1.0
-        nz = 2.0 * GZ / (Z - 1) - 1.0
-        # grid_sample 期望最后一维按 (W_in=Z, H_in=Y, D_in=X)
-        grid = torch.stack([nz, ny, nx], dim=-1).unsqueeze(0).expand(B, -1, -1, -1, -1)
-        return F.grid_sample(x, grid, mode="bilinear", padding_mode="zeros",
-                             align_corners=True)
-
     def forward_all(self, x):
-        if self.roi:
-            x = self._roi_crop(x)
-        elif tuple(x.shape[2:]) != (self.size,) * 3:
+        if tuple(x.shape[2:]) != (self.size,) * 3:
             x = F.interpolate(x, size=(self.size,) * 3, mode="trilinear",
                               align_corners=False)
         return self.encoder(x)
@@ -454,13 +358,12 @@ def demo():
 
     if torch.cuda.is_available():
         try:
-            m = HilbertBranch(dims=(8, 16, 32, 64), scan="six", fue=True,
-                              attn=True, learn_scan=True).cuda()
+            m = HilbertBranch(dims=(8, 16, 32, 64), scan="tri", fue=True).cuda()
             v = torch.randn(1, 1, 128, 128, 128, device="cuda")
             out = m(v)
             assert out.shape == (1, m.out_dim, 8, 8, 8), out.shape
             out.mean().backward()
-            print("hilbert_mamba.demo cuda forward/backward ok (six + FUE + attn + learn_scan)")
+            print("hilbert_mamba.demo cuda forward/backward ok (tri + FUE)")
         except Exception as e:                            # noqa: BLE001
             print(f"hilbert_mamba.demo cuda skipped: {e}")
 

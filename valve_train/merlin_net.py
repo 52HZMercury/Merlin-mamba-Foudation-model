@@ -123,33 +123,24 @@ class MerlinUNet(nn.Module):
 
     def __init__(self, out_channels=5, widths=(256, 128, 64, 32, 16), ckpt=None,
                  adabn=False, dual=False, scratch=False,
-                 hilbert_dims=(16, 32, 64, 128), fusion="bottleneck",
-                 o3=False, o4=False, o4b=False, o5=False, r4=False):
+                 hilbert_dims=(16, 32, 64, 128), fusion="bottleneck", o3=False):
         super().__init__()
         assert len(widths) == 5
         self.adabn = adabn
         self.dual = dual
         self.scratch = scratch
         self.fusion = fusion
-        self.o3 = o3 or o4 or o4b or o5 or r4
-        self.o4 = o4
-        self.o4b = o4b
-        self.o5 = o5
-        self.r4 = r4
-        self._roi_grid = {}
-        assert not (o3 or o4 or o4b or o5 or r4) or (dual and fusion == "multi"), \
-            "O3/O4/O5/R4 基于 O2a：需要 dual=True 且 fusion='multi'"
+        self.o3 = o3
+        assert not o3 or (dual and fusion == "multi"), \
+            "O3 基于 O2a：需要 dual=True 且 fusion='multi'"
         self.encoder = build_encoder(ckpt, scratch=scratch)
         self.proj = nn.Conv3d(2048, widths[0], 1)
         dec = tuple(widths[1:]) + (widths[-1],)      # 5 级输出通道：128/64/32/16/16
         if dual:
             # HilbertMamba 只在 dual 路径 import；E0/E2 不需要 mamba_ssm
             from valve_train.hilbert_mamba import HilbertBranch
-            self.hilbert = HilbertBranch(
-                dims=hilbert_dims,
-                scan="six" if o5 else ("tri" if (o3 or o4 or o4b or r4) else "bi"),
-                fue=(o3 or o4 or o4b or o5 or r4),
-                attn=o4, mamba2=o4b, learn_scan=o5, roi=r4)
+            self.hilbert = HilbertBranch(dims=hilbert_dims,
+                                         scan="tri" if o3 else "bi", fue=o3)
             if fusion == "multi":
                 d0, d1, d2, d3 = hilbert_dims
                 # bottleneck + 三个中间级：7×7×10 / 14×14×20 / 28×28×40 / 56×56×80
@@ -189,44 +180,17 @@ class MerlinUNet(nn.Module):
                     m.eval()
         return self
 
-    def _roi_align(self, h, out_shape, in_shape):
-        """把 ROI 128³ 的 Hilbert 特征采样回全卷解码器网格（ROI 外为 0）。"""
-        key = (tuple(out_shape), tuple(in_shape), h.device, h.dtype)
-        grid = self._roi_grid.get(key)
-        if grid is None:
-            X, Y, Z = in_shape
-            Xo, Yo, Zo = out_shape
-            dev, dt = h.device, h.dtype
-            cx, cy, cz = (X - 1) / 2.0, (Y - 1) / 2.0, (Z - 1) / 2.0
-            hx, hy, hz = 40.0, 40.0, 20.0          # 120 mm ROI @ 1.5/1.5/3.0
-            xs = (torch.arange(Xo, device=dev, dtype=dt) + 0.5) * (X / Xo) - 0.5
-            ys = (torch.arange(Yo, device=dev, dtype=dt) + 0.5) * (Y / Yo) - 0.5
-            zs = (torch.arange(Zo, device=dev, dtype=dt) + 0.5) * (Z / Zo) - 0.5
-            ux = (xs - cx) / hx
-            uy = (ys - cy) / hy
-            uz = (zs - cz) / hz
-            GX, GY, GZ = torch.meshgrid(ux, uy, uz, indexing="ij")
-            # grid_sample 最后一维 (W_in=Z, H_in=Y, D_in=X)
-            grid = torch.stack([GZ, GY, GX], dim=-1).unsqueeze(0)
-            self._roi_grid[key] = grid
-        grid = grid.expand(h.shape[0], -1, -1, -1, -1)
-        return F.grid_sample(h, grid, mode="bilinear", padding_mode="zeros",
-                             align_corners=True)
-
     def forward(self, x, return_feat=False):
         # 下游数据是 LPS，Merlin 预处理是 RAS：翻转 X/Y 两轴对齐，输出再翻回来。
         x = torch.flip(x, dims=(2, 3))
-        in_shape = tuple(x.shape[2:])
         _, _, skips = self.encoder(x)           # skips: [输入, conv1, layer1..4]
         y = self.proj(skips[5])
         f_h = None
         if self.dual:
             if self.fusion == "multi":
                 outs_h = self.hilbert.forward_all(x)
-                h0 = self._roi_align(outs_h[3], y.shape[2:], in_shape) \
-                    if self.r4 else outs_h[3]
-                y = self.h_fuse[0](y, h0)
-                f_h = h0.mean(dim=(2, 3, 4))
+                y = self.h_fuse[0](y, outs_h[3])
+                f_h = outs_h[3].mean(dim=(2, 3, 4))
             else:
                 h = self.hilbert(x)
                 h = F.interpolate(h, size=skips[5].shape[2:], mode="trilinear",
@@ -237,9 +201,7 @@ class MerlinUNet(nn.Module):
             y = self.up[i](y) + self.skip_proj[i](skip)
             y = self.blocks[i](y)
             if self.dual and self.fusion == "multi" and i < 3:
-                h = self._roi_align(outs_h[2 - i], y.shape[2:], in_shape) \
-                    if self.r4 else outs_h[2 - i]
-                y = self.h_fuse[i + 1](y, h)
+                y = self.h_fuse[i + 1](y, outs_h[2 - i])
         out = torch.flip(self.head(y), dims=(2, 3))
         if return_feat:
             return out, skips[5].mean(dim=(2, 3, 4)), f_h
@@ -270,32 +232,9 @@ def load_encoder_ckpt(model: nn.Module, path) -> None:
         if getattr(model, "dual", False):
             if any(k.startswith("hilbert.") for k in sd):
                 p = "hilbert."
-                sd_h = {k[len(p):]: v for k, v in sd.items() if k.startswith(p)}
-                if getattr(model, "o4b", False):
-                    # Mamba2 的块结构与 Mamba1 v3 完全不同：跳过所有 stages/attention，
-                    # 只加载 downsample / GSC / MLP / norm。
-                    sd_h = {k: v for k, v in sd_h.items()
-                            if not k.startswith("encoder.stages.")
-                            and not k.startswith("encoder.token_attn.")}
-                    missing, unexpected = model.hilbert.load_state_dict(sd_h, strict=False)
-                    bad = [k for k in missing
-                           if not k.startswith("encoder.stages.")
-                           and not k.startswith("encoder.token_attn.")]
-                    if unexpected or bad:
-                        raise RuntimeError(
-                            f"hilbert ckpt 不匹配: missing={bad[:5]} unexpected={unexpected[:5]}")
-                    print(f"hilbert ckpt: O4b 跳过 stages/attention，"
-                          f"{len(missing)} 个参数随机初始化")
-                else:
-                    missing, unexpected = model.hilbert.load_state_dict(sd_h, strict=False)
-                    bad = [k for k in missing
-                           if not (k.startswith("encoder.token_attn.")
-                                   or k.endswith(".scan_logits"))]
-                    if unexpected or bad:
-                        raise RuntimeError(
-                            f"hilbert ckpt 不匹配: missing={bad[:5]} unexpected={unexpected[:5]}")
-                    if missing:
-                        print(f"hilbert ckpt: {len(missing)} 个新增参数（O4/O5）随机初始化")
+                model.hilbert.load_state_dict(
+                    {k[len(p):]: v for k, v in sd.items() if k.startswith(p)},
+                    strict=True)
             if hasattr(model, "hilbert_proj") and any(k.startswith("fuse.") for k in sd):
                 p = "fuse."
                 model.hilbert_proj.load_state_dict(

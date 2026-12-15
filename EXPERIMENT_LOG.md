@@ -61,10 +61,13 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
 2. **多尺度融合方向对但不够**：O2b 比 O1 好 0.21，O2a 仍不如 E3-SS。
 3. **三向 Hilbert + FUE 是唯一正结果**：O3 比 O2a 三折全改善（−0.14），但只比 E3-SS 好 0.03。
 4. **继续换扫描朝向 / 换 Mamba 块没有信号**：O4a/O4b/O5 均负。
-5. **当前瓶颈更像“局部细节 + 训练目标”**：RCA 仍是最差点（O3 2.81 mm），Z spacing 3 mm；
-   文献里的两阶段 ROI、soft-argmax/EMD、5 点 graph 比继续堆结构更有希望。
-6. **O6 已判负（2.74 > 2.64），基座锁定 O3**；后续 R1–R5 统一编号为
-   **E3-O3-R1 … E3-O3-R5**，不再带 `(O6)`；O6 只作为已判负的对照记录。
+5. **局部细节/训练目标路线也未成功**：R1 loss、R2 ROI refiner、R3 几何 refiner、
+   R4 ROI 裁剪全部为负；RCA 仍是最大误差（O3 2.81），但当前数据规模下后处理与 ROI 方案没有带来增益。
+6. **最终基座锁定 O3**：O6 2.74、R4 2.73 均不如 O3 2.64；后续以 O3 为唯一基座。
+7. **代码已回退到 O3 状态（2026-12-15，git `11a83f6`）**：O4/O5/O6/R1–R4 的代码、
+   `--o4`/`--o4-mamba2`/`--o5`/`--r4`/`--w-coord`/`--w-emd` 参数及 `refine.py` /
+   `graph_refine.py` 已移除；当前代码只保留到 O3（`--o3 --fusion multi`）。
+8. 下一步：**E4 分割**（O3 编码器），然后 E5–E7；landmark 优化阶段结束。
 
 ---
 
@@ -645,6 +648,10 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 判定统一：先 1 折筛选；R1/R3 相对当前基座 fold0 至少 −0.05～−0.08 mm、R2 至少 −0.12 mm
 才算有信号，再补 3 折；否则停止该路线。不要一次上多个变量。
 
+> **代码状态（2026-12-15）**：R1–R4 与 O4–O6 均为历史实验，相关代码/参数已移除；
+> 当前仓库代码回退到 O3（git `11a83f6`），只保留 `--o3 --fusion multi`。
+> 本节及 §7.1–7.4 仅作为实验记录，不再对应可运行参数。
+
 ---
 
 ## 8. 风险与待确认
@@ -709,45 +716,35 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 ### 9.4 快速命令
 
 ```bash
-# E3 / E3-SS
-bash run_ssl.sh
-bash run_ssl.sh --objective simsiam
+# 预训练
+bash run_ssl.sh                      # E3 双分支 SimMIM
+bash run_ssl.sh --objective simsiam  # E3-SS 双分支 SimSiam
 
-# O3 / O4a / O4b / O5
+# 下游 landmark：O3（当前最优，也是当前唯一保留的优化架构）
 bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o3 \
   --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o4 \
-  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-PY=$HOME/anaconda3/envs/mamba-merlin2/bin/python bash run_train.sh \
-  --grid merlin --fold 0 --arch dual --adabn --fusion multi --o4-mamba2 \
-  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o5 \
-  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
 
-# O6：O3 + SimSiam 继续预训练
-bash run_ssl.sh --objective simsiam --o3 \
-  --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-
-# 分割
+# 分割（O3 编码器）
 bash run_seg.sh --target root --arch dual --adabn --fusion multi --o3 \
-  --merlin-ckpt logs/<TS>/encoder_dual.pth
+  --merlin-ckpt logs/20261208_235341/encoder_dual.pth
 bash run_seg.sh --target calc --arch dual --adabn --fusion multi --o3 \
-  --merlin-ckpt logs/<TS>/encoder_dual.pth \
+  --merlin-ckpt logs/20261208_235341/encoder_dual.pth \
   --patch 64,64,32 --w-bce 0.1 --sw --val-interval 20
 ```
+
+> 代码已回退到 O3（`11a83f6`）：`--o4`、`--o4-mamba2`、`--o5`、`--r4`、`--w-coord`、`--w-emd`
+> 以及 `refine.py` / `graph_refine.py` 已不存在。
 
 ### 9.5 代码地图
 
 ```
 valve_prep/                 数据处理（index / localize / crop / targets / split）
 valve_train/
-├── merlin_net.py           Merlin I3ResNet + 解码器；dual / scratch / multi 融合 / o3-o5
-├── hilbert_mamba.py        HilbertMamba 编码器；HilbertUNet；三向/六向扫描；FUE；attention
-├── ssl.py                  SimMIM / SimSiam；--o3
+├── merlin_net.py           Merlin I3ResNet + 解码器；dual / scratch / multi 融合 / O3
+├── hilbert_mamba.py        HilbertMamba 编码器；HilbertUNet；三向 Hilbert 扫描 + FUE
+├── ssl.py                  SimMIM / SimSiam
 ├── train.py                landmark 热图训练
 ├── seg.py                  root / calc 分割
-├── refine.py               R2 两阶段 ROI refiner（precompute/train/eval）
-├── graph_refine.py         R3 5 点几何 MLP refiner（out-of-fold O3 预测）
 └── data.py / losses.py
 run_ssl.sh / run_train.sh / run_seg.sh
 Merlin/                     Merlin 官方代码与 release checkpoint

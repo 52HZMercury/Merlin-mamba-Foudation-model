@@ -10,14 +10,6 @@
 #   O2a: --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
 #   O2b: --fusion multi --hilbert-dims 48,96,192,384 --merlin-ckpt logs/20261210_210608/encoder_dual.pth
 #   O3:  --o3 --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-#   O4a: --o4 --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-#        （--o4 已隐含 O3 的三向扫描 + FUE；attention 零初始化，起点与 O3 相同）
-#   O4b: PY=$HOME/anaconda3/envs/mamba-merlin2/bin/python bash run_train.sh ... --o4-mamba2
-#        （O3 + Mamba2，不加 attention；新块随机初始化，只加载 downsample/GSC/MLP）
-#   O5:  --o5 --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-#        （O3 + 六向 Hilbert 扫描 + 可学习扫描权重）
-#   R4:  --r4 --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-#        （O3 + 固定 120mm 瓣膜 ROI 裁剪后再走 Hilbert）
 #     （unetr 固定整卷 224×224×160）
 #
 # 每次启动：

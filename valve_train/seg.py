@@ -199,14 +199,6 @@ def main():
                     help="dual 融合：bottleneck=只融合 8³；multi=多尺度 gated 融合（O2a）")
     ap.add_argument("--o3", action="store_true",
                     help="O3：在 O2a 上把 Hilbert 分支改为三向 Hilbert 扫描 + FUE")
-    ap.add_argument("--o4", action="store_true",
-                    help="O4a：O3 + 16³ stage 的轻量 attention")
-    ap.add_argument("--o4-mamba2", action="store_true",
-                    help="O4b：O3 的 Bi-Mamba v3 换成 Mamba2，不加 attention")
-    ap.add_argument("--o5", action="store_true",
-                    help="O5：六向 Hilbert 扫描 + 可学习扫描权重，基于 O3")
-    ap.add_argument("--r4", action="store_true",
-                    help="R4：O3 + 固定 120mm 瓣膜 ROI 裁剪后再走 Hilbert 扫描")
     ap.add_argument("--enc-lr", type=float, default=1e-5)
     ap.add_argument("--epochs", type=int, default=300)
     ap.add_argument("--batch", type=int, default=2)
@@ -240,9 +232,8 @@ def main():
     hilbert_dims = tuple(int(v) for v in args.hilbert_dims.split(","))
     if len(hilbert_dims) != 4:
         ap.error("--hilbert-dims 需要 4 个整数，如 48,96,192,384")
-    if (args.o3 or args.o4 or args.o4_mamba2 or args.o5 or args.r4) and \
-            (args.arch != "dual" or args.fusion != "multi"):
-        ap.error("--o3/--o4/--o4-mamba2/--o5/--r4 基于 O2a：需要 --arch dual --fusion multi")
+    if args.o3 and (args.arch != "dual" or args.fusion != "multi"):
+        ap.error("--o3 基于 O2a：需要 --arch dual --fusion multi")
 
     torch.manual_seed(args.seed)
     torch.backends.cudnn.benchmark = True
@@ -262,7 +253,7 @@ def main():
                             shuffle=False, num_workers=args.workers)
         model = build_model(args.arch, 1, args.init_filters,
                             [int(v) for v in args.blocks_down.split(",")],
-                            args.merlin_ckpt, args.adabn, hilbert_dims, args.fusion, args.o3, args.o4, args.o4_mamba2, args.o5, args.r4).to(device)
+                            args.merlin_ckpt, args.adabn, hilbert_dims, args.fusion, args.o3).to(device)
         if args.eval_ckpt:
             ck = torch.load(args.eval_ckpt, map_location="cpu")
             model.load_state_dict(ck["model"])
@@ -290,7 +281,7 @@ def main():
 
     model = build_model(args.arch, 1, args.init_filters,
                         [int(v) for v in args.blocks_down.split(",")],
-                        args.merlin_ckpt, args.adabn, hilbert_dims, args.fusion, args.o3, args.o4, args.o4_mamba2, args.o5, args.r4).to(device)
+                        args.merlin_ckpt, args.adabn, hilbert_dims, args.fusion, args.o3).to(device)
     if args.arch == "merlin":
         enc = [p for p in model.encoder.parameters() if p.requires_grad]
         dec = [p for n, p in model.named_parameters()
