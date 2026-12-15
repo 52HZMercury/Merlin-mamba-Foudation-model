@@ -652,6 +652,26 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 > 当前仓库代码回退到 O3（git `11a83f6`），只保留 `--o3 --fusion multi`。
 > 本节及 §7.1–7.4 仅作为实验记录，不再对应可运行参数。
 
+### 7.6 O3 超参数搜索（2026-12-15 起）
+
+架构固定为 **O3（`--o3 --fusion multi`）+ E3-SS 编码器**，只调下游超参数；
+先用 fold0 筛选（基线 O3 fold0 **2.741**），最优配置再补 fold 1/2。
+
+**Round 1（fold0，顺序跑）**：
+
+| 名称 | 改动 | 目录/状态 |
+|---|---|---|
+| lr1e-4 | `--lr 1e-4`（decoder/head/Hilbert） | `logs/20261215_123748`，▶ 运行中 |
+| lr4e-4 | `--lr 4e-4` | 待跑 |
+| enc3e-5 | `--enc-lr 3e-5` | 待跑 |
+| wing1 | `--w-wing 1.0`（默认 2.0） | 待跑 |
+| wd1e-4 | `--wd 1e-4`（默认 1e-5） | 待跑 |
+| aug-strong | `--max-rot 0.2 --max-trans 8 --max-scale 0.15` | 待跑 |
+
+- driver 记录：`logs/hp_driver.log`、`logs/hp_runs.tsv`；每个 run 约 2.5 h，Round 1 预计 ~15 h。
+- 为支持 aug 配置，`train.py` 暴露 `--max-rot / --max-trans / --max-scale`，默认值与旧配方一致。
+- 选定标准：fold0 明显低于 2.741（目标 ≤2.65）才补 fold1/2；否则继续下一轮（loss/sigma/batch/seed）。
+
 ---
 
 ## 8. 风险与待确认

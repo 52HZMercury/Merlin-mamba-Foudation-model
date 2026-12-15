@@ -21,6 +21,8 @@
 4. **代码已回退到 O3 状态**（git `11a83f6`）：O4/O5/O6/R1–R4 的代码与脚本已移除，
    仅保留实验记录；当前可用模型参数为 `--o3 --fusion multi`。
 5. 下一步：**E4 分割**（O3 编码器），然后 E5–E7。
+6. ▶ **O3 超参数搜索 Round 1 运行中**（fold0：lr 1e-4 / 4e-4、enc 3e-5、wing 1.0、wd 1e-4、aug-strong），
+   记录见 `logs/hp_runs.tsv`；目标是在 O3 架构上找最佳下游配方。
 
 ## 结果速览（landmark，3 折均值）
 

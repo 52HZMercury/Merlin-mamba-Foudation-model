@@ -139,6 +139,9 @@ def main():
     ap.add_argument("--w-mse", type=float, default=0.5)
     ap.add_argument("--w-dice", type=float, default=1.0)
     ap.add_argument("--w-wing", type=float, default=2.0)
+    ap.add_argument("--max-rot", type=float, default=0.15)
+    ap.add_argument("--max-trans", type=float, default=5.0)
+    ap.add_argument("--max-scale", type=float, default=0.10)
     ap.add_argument("--init-filters", type=int, default=32)
     ap.add_argument("--blocks-down", default="1,2,2,4,4")
     ap.add_argument("--seed", type=int, default=42)
@@ -252,7 +255,8 @@ def main():
         t0, n, acc = time.time(), 0, 0.0
         for img, pts, exist in train_loader:
             img, pts, exist = img.to(device, non_blocking=True), pts.to(device), exist.to(device)
-            R, t = random_affine(img.shape[0], device)
+            R, t = random_affine(img.shape[0], device, args.max_rot,
+                                 args.max_trans, args.max_scale)
             img_a = warp(img, R, t, shape)
             pts_a = warp_points(pts, R, t, shape)
             hm = gaussian_heatmaps(pts_a, exist, shape, spacing, args.sigma)
