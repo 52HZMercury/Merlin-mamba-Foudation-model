@@ -29,8 +29,7 @@
   降权 25 ep 诊断 ep24 3.425（O3 同 epoch 3.346），不再崩但无增益，待定是否跑完整 300 ep
 - ✅ E3-O3-R2 fold 0：**3.895 mm / SDR@5 0.822**（64³ ROI heatmap refiner；仅 LCA 略好 → 负，停止）
 - ✅ E3-O3-R3 fold 0：**2.788 mm / SDR@5 0.930**（5 点几何 MLP refiner；比 O3 2.744 略差 → 负，停止）
-- ✅ E3-O3-R4 fold 0：**2.720 mm / SDR@5 0.902**（120mm ROI 裁剪后再走 Hilbert；MRE 略好 0.021、SDR@5 略差）
-- ▶ E3-O3-R4 fold 1/2 运行中（`logs/20261214_232539`，预计 ~3–4 h）
+- ✅ E3-O3-R4 下游 3 折：**2.73 ± 0.13 mm / SDR@5 0.907**（120mm ROI 裁剪后再走 Hilbert；不如 O3）
 - 📚 E3-O3-R1–R5 后续路线（文献调研）见 EXPERIMENT_LOG §7；基座已定为 O3
 - ⏳ E4 分割、E5–E7；优化方案与文献见 EXPERIMENT_LOG §7
 
@@ -53,6 +52,7 @@
 | O2a | E3-SS 编码器 + multi 融合（16/32/64/128） | 2.78 ± 0.06 | 0.918 |
 | O2b | O1 编码器 + multi 融合（48/96/192/384） | 2.82 ± 0.11 | 0.914 |
 | **O3** | **O2a + 三向 Hilbert 扫描 + FUE** | **2.64 ± 0.12** | **0.924** |
+| R4 | O3 + 120mm ROI 裁剪后再走 Hilbert | 2.73 ± 0.13 | 0.907 |
 | O6 | O3 + SimSiam 继续预训练 | 2.74 ± 0.30 | 0.917 |
 | B1 | BasicUNet3D scratch | 3.59 ± 1.38 | 0.913 |
 | B2 | SegResNet3D scratch | 4.07 ± 3.00 | 0.922 |
@@ -61,14 +61,14 @@
 | B5 | Dual scratch | 3.22 ± 0.62 | 0.888 |
 
 归档分割：root 整卷 Dice 0.948，calc 滑窗 Dice 0.687。
-当前 E3 / E3-SS / E3-H / E3-H-SS / O1 / O2a / O2b / O3 / O6 均已出结果。
+当前 E3 / E3-SS / E3-H / E3-H-SS / O1 / O2a / O2b / O3 / O6 / R4 均已出结果。
 O3（三向 Hilbert + FUE）3 折 **2.64 ± 0.12 / SDR@5 0.924**，为当前均值最低；
 但仅比单分支 E3-M-SS / E3-SS 的 2.67 好 0.03，fold 2 略差，优势在噪声内。
 O4a（O3 + 16³ attention）3.765、O4b（O3 + Mamba-2）2.837、O5（六向 Hilbert）2.846、
 O6（O3 + SimSiam 继续预训练）2.74、R1（coord L1 + EMD）4.340、R2（ROI refiner）3.895、
-R3（5 点几何 refiner）2.788，均不如 O3；O4/O5/O6/R1/R2/R3 路线停止。
+R3（5 点几何 refiner）2.788、R4（120mm ROI 裁剪后再走 Hilbert）2.73，均不如 O3；
+O4/O5/O6/R1/R2/R3/R4 路线停止。
 当前最优仍是 **O3 2.64 ± 0.12 / SDR@5 0.924**。
-R4（120mm ROI 裁剪后再走 Hilbert）fold0 2.720 / 0.902：MRE 略好、SDR@5 略差；fold1/2 运行中。
 
 ## 环境
 
