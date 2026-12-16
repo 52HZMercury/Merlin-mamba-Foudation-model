@@ -4,10 +4,11 @@
 编码器为 **Merlin I3ResNet（CNN）+ HilbertMamba（3D Hilbert 曲线 + Bi-Mamba）双分支**，
 先在 2786 例无标注 CTA 上做自监督预训练，再在 420 例 huaxi GT 上做 3 折下游微调。
 
-## 当前结论（2026-12-15）
+## 当前结论（2026-12-16）
 
-1. **当前最优是 O3**：O2a + 三向 Hilbert 扫描 + FUE，3 折 **2.64 ± 0.12 mm / SDR@5 0.924**。
-   但只比单分支 E3-M-SS / E3-SS 的 **2.67** 好 0.03 mm，fold 2 反而略差，**优势在折间噪声内**。
+1. **当前最优是 O3-HP**：O3（O2a + 三向 Hilbert 扫描 + FUE）+ `enc_lr=3e-5` + `wd=1e-4`，
+   3 折 **2.62 ± 0.06 mm / SDR@5 0.929**；默认 O3 为 2.64 ± 0.12 / 0.924。
+   只比单分支 E3-M-SS / E3-SS 的 **2.67** 好 0.05 mm，仍在折间噪声内。
 2. **双分支没有稳定超过单分支**：E3-SS = E3-M-SS = 2.67；SimSiam 比 SimMIM 好 0.35 mm（3.02→2.67）；
    Hilbert-only ≈ 4.9 mm，明显弱。
 3. **优化路线全部为负**（均不如 O3）：
@@ -20,11 +21,12 @@
    - R3 5 点几何 refiner：2.788（fold0）；R4 120mm ROI 裁剪：2.73（3 折）
 4. **代码已回退到 O3 状态**（git `11a83f6`）：O4/O5/O6/R1–R4 的代码与脚本已移除，
    仅保留实验记录；当前可用模型参数为 `--o3 --fusion multi`。
+   最佳下游配方为 **`--enc-lr 3e-5 --wd 1e-4`**（O3-HP）。
 5. 下一步：**E4 分割**（O3 编码器），然后 E5–E7。
-6. ✅ **O3 超参数 Round 1/2 完成**（fold0）：
-   - Round1 最佳 `wd=1e-4` **2.707**、`enc_lr=3e-5` **2.712**（默认 O3 fold0 2.741）；
-   - Round2 组合 `enc_lr=3e-5 + wd=1e-4` **2.654 mm / SDR@5 0.930**（fold0 最佳，接近 ≤2.65 线）；
-     ▶ fold1 `logs/20261216_172328` 起跑，fold2 随后（预计 5–6 h）；
+6. ✅ **O3 超参数 Round 1/2 完成**：
+   - Round1（fold0）：`wd=1e-4` 2.707、`enc_lr=3e-5` 2.712（默认 O3 fold0 2.741）；
+   - Round2 组合 `enc_lr=3e-5 + wd=1e-4` **3 折 2.62 ± 0.06 / SDR@5 0.929**
+     （2.654 / 2.663 / 2.557；fold1/2 已补完）；
    - lr 1e-4/4e-4、wing 1.0、aug-strong 均变差。详见 EXPERIMENT_LOG §7.6 / `logs/hp_runs.tsv`。
 
 ## 结果速览（landmark，3 折均值）
@@ -42,7 +44,8 @@
 | O1 | Dual + Hilbert 48/96/192/384 + SimSiam | 3.03 ± 0.21 | 0.904 |
 | O2a | E3-SS 编码器 + multi 融合（16/32/64/128） | 2.78 ± 0.06 | 0.918 |
 | O2b | O1 编码器 + multi 融合（48/96/192/384） | 2.82 ± 0.11 | 0.914 |
-| **O3** | **O2a + 三向 Hilbert 扫描 + FUE** | **2.64 ± 0.12** | **0.924** |
+| **O3-HP** | **O3 + `enc_lr=3e-5` + `wd=1e-4`** | **2.62 ± 0.06** | **0.929** |
+| O3 | O2a + 三向 Hilbert 扫描 + FUE（默认配方） | 2.64 ± 0.12 | 0.924 |
 | R4 | O3 + 120mm ROI 裁剪后再走 Hilbert | 2.73 ± 0.13 | 0.907 |
 | O6 | O3 + SimSiam 继续预训练 | 2.74 ± 0.30 | 0.917 |
 | B1 | BasicUNet3D scratch | 3.59 ± 1.38 | 0.913 |
@@ -52,7 +55,7 @@
 | B5 | Dual scratch | 3.22 ± 0.62 | 0.888 |
 
 单折筛选（未补折）：O4a 3.765、O4b 2.837、O5 2.846、R1 4.340、R2 3.895、R3 2.788（均为 fold0）。
-O3 超参数（fold0）：Round1 `wd=1e-4` 2.707、`enc_lr=3e-5` 2.712；Round2 组合 **2.654 / SDR@5 0.930**。
+O3 超参数：Round1（fold0）`wd=1e-4` 2.707、`enc_lr=3e-5` 2.712；Round2 组合 **3 折 2.62 ± 0.06 / SDR@5 0.929**（O3-HP）。
 归档分割：root 整卷 Dice 0.948，calc 滑窗 Dice 0.687。
 
 ## 环境
@@ -101,9 +104,10 @@ bash run_ssl.sh --objective simsiam  # E3-SS 双分支 SimSiam
 ARCH=hilbert bash run_ssl.sh       # E3-H
 ARCH=hilbert bash run_ssl.sh --objective simsiam  # E3-H-SS
 
-# 下游 landmark：O3（当前最优）
+# 下游 landmark：O3-HP（当前最优配方）
 bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o3 \
-  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
+  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth \
+  --enc-lr 3e-5 --wd 1e-4
 
 # 下游分割：O3 编码器
 bash run_seg.sh --target root --arch dual --adabn --fusion multi --o3 \
