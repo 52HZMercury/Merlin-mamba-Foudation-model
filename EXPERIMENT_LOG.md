@@ -75,7 +75,8 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
 8. **O3 超参 Round1/Round2**：Round1 `wd=1e-4` 2.707、`enc_lr=3e-5` 2.712（fold0）；
    Round2 组合 `enc_lr=3e-5 + wd=1e-4` 3 折 **2.62 ± 0.06 / SDR@5 0.929**（O3-HP，当前最佳）；
    lr 1e-4/4e-4、wing 1.0、aug-strong 均变差。
-9. 下一步：**E4 分割**（O3 编码器），使用 O3-HP 配方作参考；E5–E7 后续。
+9. ▶ **E4 分割已起跑**（O3 编码器，root 3 折 → calc 3 折，`logs/20261216_224428` 起）；
+   E5–E7 后续。
 
 ---
 
@@ -704,6 +705,17 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
   L/R/N 改善（2.46→2.39、2.84→2.71、2.48→2.40），LCA/RCA 变差（2.61→2.69、2.81→2.91）。
 - **3 折结论：采用 `enc_lr=3e-5 + wd=1e-4` 作为 O3 最佳下游配方（O3-HP）**；
   优势幅度仍小（0.02 vs O3，0.05 vs E3-M-SS），但在所有 3 折臂中均值与 SDR@5 均为最佳。
+
+### 7.7 E4 分割（O3 编码器，2026-12-16 起）
+
+- 目标：主动脉根（root，整卷）+ 钙化（calc，patch 64×64×32 + 滑窗），3 折；
+  对照归档 E4 基线：root Dice **0.948**、calc 滑窗 Dice **0.687**（不退化线）。
+- 模型：O3（`--arch dual --fusion multi --o3`）+ E3-SS 编码器初始化；
+  E4 沿用原分割配方（`enc_lr=1e-5`、`wd=1e-5`、batch 2、300 epoch、root 整卷；calc
+  `--patch 64,64,32 --w-bce 0.1 --sw --val-interval 20`），不套用 landmark 的 O3-HP。
+- 顺序：root fold 0/1/2 → calc fold 0/1/2；每个 run 写 `out.log` 并复制到 run 目录 `stdout.log`。
+- 记录：`logs/e4_driver.log`、`logs/e4_runs.tsv`。
+- 当前：root fold 0 `logs/20261216_224428`（22:44 起跑）▶ 运行中；预计 root ~6–7 h、calc ~3 h。
 
 ---
 
