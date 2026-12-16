@@ -21,10 +21,11 @@
 4. **代码已回退到 O3 状态**（git `11a83f6`）：O4/O5/O6/R1–R4 的代码与脚本已移除，
    仅保留实验记录；当前可用模型参数为 `--o3 --fusion multi`。
 5. 下一步：**E4 分割**（O3 编码器），然后 E5–E7。
-6. ✅ **O3 超参数 Round 1 完成**（fold0，6 组）：`wd=1e-4` **2.707**、`enc_lr=3e-5` **2.712**
-   略好于默认 O3 fold0 2.741；lr 1e-4/4e-4、wing 1.0、aug-strong 均变差；没有配置达到 ≤2.65。
-   详见 EXPERIMENT_LOG §7.6 / `logs/hp_runs.tsv`。
-   ▶ Round 2 组合 `enc_lr=3e-5 + wd=1e-4` fold0 运行中（`logs/20261216_135054`）。
+6. ✅ **O3 超参数 Round 1/2 完成**（fold0）：
+   - Round1 最佳 `wd=1e-4` **2.707**、`enc_lr=3e-5` **2.712**（默认 O3 fold0 2.741）；
+   - Round2 组合 `enc_lr=3e-5 + wd=1e-4` **2.654 mm / SDR@5 0.930**（fold0 最佳，接近 ≤2.65 线），
+     待补 fold1/2 做 3 折验证；
+   - lr 1e-4/4e-4、wing 1.0、aug-strong 均变差。详见 EXPERIMENT_LOG §7.6 / `logs/hp_runs.tsv`。
 
 ## 结果速览（landmark，3 折均值）
 
@@ -51,7 +52,7 @@
 | B5 | Dual scratch | 3.22 ± 0.62 | 0.888 |
 
 单折筛选（未补折）：O4a 3.765、O4b 2.837、O5 2.846、R1 4.340、R2 3.895、R3 2.788（均为 fold0）。
-O3 超参数 Round1（fold0）：`wd=1e-4` 2.707、`enc_lr=3e-5` 2.712（默认 O3 fold0 2.741）。
+O3 超参数（fold0）：Round1 `wd=1e-4` 2.707、`enc_lr=3e-5` 2.712；Round2 组合 **2.654 / SDR@5 0.930**。
 归档分割：root 整卷 Dice 0.948，calc 滑窗 Dice 0.687。
 
 ## 环境
