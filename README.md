@@ -32,7 +32,9 @@
 7. **消融计划已准备**（EXPERIMENT_LOG §7.8）：P0 为 E3-M-SS-HP（单分支）、E3-SS-HP（bottleneck）、
    E3-O2a-HP（无 tri/FUE）；P1 为 FUE / 三向扫描 / SimMIM 目标；P2 为 O1 容量对照。
 
-## SOTA 对比（landmark，3 折均值）
+## SOTA 对比（任务：3D CTA 主动脉瓣 5 点 landmark 定位，3 折均值）
+
+任务：3D CTA 主动脉瓣 **5 点 landmark 检测**（L / R / N / LCA / RCA，热图回归；指标 MRE / SDR@5）。
 
 | 类别 | ID | 模型 / 预训练 | 参数量 | MRE (mm) | SDR@5 | 说明 |
 |---|---|---|---|---|---|---|
