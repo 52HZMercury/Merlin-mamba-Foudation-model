@@ -14,18 +14,18 @@
 
 ### 0.1 一句话
 
-**当前最好：O3-HP（O3 + `enc_lr=3e-5` + `wd=1e-4`），3 折 2.62 ± 0.06 mm / SDR@5 0.929。**
-默认 O3 为 2.64 ± 0.12 / 0.924；O3-HP 比它好 0.02 mm、方差减半，也只比单分支
+**当前最好：E3-O3-HP（O3 + `enc_lr=3e-5` + `wd=1e-4`），3 折 2.62 ± 0.06 mm / SDR@5 0.929。**
+默认 O3 为 2.64 ± 0.12 / 0.924；E3-O3-HP 比它好 0.02 mm、方差减半，也只比单分支
 E3-M-SS / E3-SS 的 2.67 好 0.05 mm，**仍在折间噪声内，不能算显著超过单分支**。
 O4（attention / Mamba-2）、O5（六向 Hilbert）、O6（O3 + SimSiam 继续预训练）、
 R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120 mm ROI 裁剪）都是负结果；
-**架构基座锁定 O3，最佳下游配方为 O3-HP。**
+**架构基座锁定 O3，最佳下游配方为 E3-O3-HP。**
 
 ### 0.2 3 折排行榜（landmark）
 
 | 臂 | 模型 / 初始化 | MRE (mm) | SDR@5 | 备注 |
 |---|---|---|---|---|
-| **O3-HP** | **O3 + `enc_lr=3e-5` + `wd=1e-4`** | **2.62 ± 0.06** | **0.929** | **当前最佳；方差最小** |
+| **E3-O3-HP** | **O3 + `enc_lr=3e-5` + `wd=1e-4`** | **2.62 ± 0.06** | **0.929** | **当前最佳；方差最小** |
 | O3 | O2a + 三向 Hilbert + FUE（默认配方） | 2.64 ± 0.12 | 0.924 | 默认 O3 |
 | E3-M-SS | Merlin 单分支 + SimSiam（归档 E3c） | 2.67 ± 0.21 | 0.926 | SDR@5 最高 |
 | E3-SS | Dual + SimSiam | 2.67 ± 0.18 | 0.914 | 与单分支持平 |
@@ -58,7 +58,7 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
 | E3-O3-R3 | O3 5 点 + 距离/角度/置信度 → MLP refiner | 2.788 | 0.930 | 负；比 O3 2.744 差 0.04，停止 |
 
 > O3 超参数 Round1（fold0，详见 §7.6）：`wd=1e-4` 2.707、`enc_lr=3e-5` 2.712；
-> Round2 组合 `enc_lr=3e-5 + wd=1e-4` 3 折 **2.62 ± 0.06 / SDR@5 0.929**（O3-HP，当前最佳）。
+> Round2 组合 `enc_lr=3e-5 + wd=1e-4` 3 折 **2.62 ± 0.06 / SDR@5 0.929**（E3-O3-HP，当前最佳）。
 
 ### 0.4 当前判断
 
@@ -73,7 +73,7 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
    `--o4`/`--o4-mamba2`/`--o5`/`--r4`/`--w-coord`/`--w-emd` 参数及 `refine.py` /
    `graph_refine.py` 已移除；当前代码只保留到 O3（`--o3 --fusion multi`）。
 8. **O3 超参 Round1/Round2**：Round1 `wd=1e-4` 2.707、`enc_lr=3e-5` 2.712（fold0）；
-   Round2 组合 `enc_lr=3e-5 + wd=1e-4` 3 折 **2.62 ± 0.06 / SDR@5 0.929**（O3-HP，当前最佳）；
+   Round2 组合 `enc_lr=3e-5 + wd=1e-4` 3 折 **2.62 ± 0.06 / SDR@5 0.929**（E3-O3-HP，当前最佳）；
    lr 1e-4/4e-4、wing 1.0、aug-strong 均变差。
 9. ▶ **E4 分割已起跑**（O3 编码器，root 3 折 → calc 3 折，`logs/20261216_224428` 起）；
    E5–E7 后续。
@@ -331,7 +331,7 @@ norm: [−1000,1000] → [0,1]
 | O2a | 2.819 | 2.805 | 2.707 | 2.78 ± 0.06 | 0.918 |
 | O2b | 2.831 | 2.920 | 2.700 | 2.82 ± 0.11 | 0.914 |
 | **O3** | **2.741** | **2.673** | **2.508** | **2.64 ± 0.12** | **0.924** |
-| **O3-HP** | **2.654** | **2.663** | **2.557** | **2.62 ± 0.06** | **0.929** |
+| **E3-O3-HP** | **2.654** | **2.663** | **2.557** | **2.62 ± 0.06** | **0.929** |
 | O6 | 2.613 | 3.085 | 2.533 | 2.74 ± 0.30 | 0.917 |
 | R4 | 2.720 | 2.611 | 2.871 | 2.73 ± 0.13 | 0.907 |
 
@@ -359,7 +359,7 @@ norm: [−1000,1000] → [0,1]
 | O2a | `20261211_201036` / `20261211_235114` / `20261212_044849` |
 | O2b | `20261211_201337` / `20261212_005756` / `20261212_043056` |
 | O3 | `20261212_093244` / `20261212_135923` / `20261212_160825` |
-| O3-HP | `20261216_135054` / `20261216_172328` / `20261216_190223` |
+| E3-O3-HP | `20261216_135054` / `20261216_172328` / `20261216_190223` |
 | O4a | `20261212_222300`（fold0，停止） |
 | O4b | `20261213_090828`（fold0，停止） |
 | O5 | `20261213_165419`（fold0，停止） |
@@ -381,7 +381,7 @@ norm: [−1000,1000] → [0,1]
 | O2a | 2.50 | 2.90 | 2.48 | 2.61 | 3.37 |
 | O2b | 2.55 | 2.65 | 2.48 | 2.73 | 3.63 |
 | **O3** | **2.46** | **2.84** | **2.48** | **2.61** | **2.81** |
-| **O3-HP** | **2.39** | **2.71** | **2.40** | **2.69** | **2.91** |
+| **E3-O3-HP** | **2.39** | **2.71** | **2.40** | **2.69** | **2.91** |
 | O4b（fold0） | 2.27 | 2.62 | 2.49 | 2.67 | 4.09 |
 | O5（fold0） | 2.13 | 3.11 | 2.48 | 2.48 | 4.02 |
 | O6 | 2.50 | 2.86 | 2.39 | 2.66 | 3.28 |
@@ -445,9 +445,33 @@ norm: [−1000,1000] → [0,1]
     说明 O3 的坐标几何误差主要来自图像信息缺失/检测错误，纯坐标后处理救不了。
 12. **R4 ROI 裁剪 3 折无增益**：2.73 ± 0.13 vs O3 2.64 ± 0.12；SDR@5 0.907 vs 0.924；
     逐点全部略差。fold0 的 MRE 略好（2.720 vs 2.741）是单折假象，3 折判负。
-13. **O3-HP（enc_lr=3e-5 + wd=1e-4）成为当前最佳**：2.62 ± 0.06 / SDR@5 0.929，
+13. **E3-O3-HP（enc_lr=3e-5 + wd=1e-4）成为当前最佳**：2.62 ± 0.06 / SDR@5 0.929，
     比默认 O3 2.64 好 0.02、方差减半；逐点 L/R/N 改善，LCA/RCA 变差；
     3 折均 2.557–2.663，是目前最稳定配方。
+
+### 6.6 SOTA 对比表（landmark，3 折均值）
+
+**对比模型 / E3 系列：**
+
+| 类别 | ID | 模型 / 预训练 | 参数量 | MRE (mm) | SDR@5 |
+|---|---|---|---|---|---|
+| 基线 | E0 | SegResNetDS scratch | — | 3.23 ± 1.53 | 0.932 |
+| 基线 | E2 | Merlin release | 124.9M | 2.89 ± 0.38 | 0.924 |
+| 基线 | B1 | BasicUNet3D scratch | 5.7M | 3.59 ± 1.38 | 0.913 |
+| 基线 | B2 | SegResNet3D scratch | 4.7M | 4.07 ± 3.00 | 0.922 |
+| 基线 | B3 | UNETR3D scratch（未调参） | 10.9M | 9.03 ± 3.49 | 0.813 |
+| 基线 | B4 | Merlin scratch | 124.9M | 3.40 ± 0.38 | 0.894 |
+| 基线 | B5 | Dual scratch | 126.8M | 3.22 ± 0.62 | 0.888 |
+| E3 | E3-M | Merlin + SimMIM | 124.9M | 2.78 ± 0.32 | 0.923 |
+| E3 | E3-M-SS | Merlin + SimSiam | 124.9M | 2.67 ± 0.21 | 0.926 |
+| E3 | E3 | Dual + SimMIM | 126.8M | 3.02 ± 0.17 | 0.913 |
+| E3 | E3-SS | Dual + SimSiam | 126.8M | 2.67 ± 0.18 | 0.914 |
+| E3 | E3-H | Hilbert-only + SimMIM | 2.5M | 4.83 ± 0.19 | 0.642 |
+| E3 | E3-H-SS | Hilbert-only + SimSiam | 2.5M | 4.94 ± 0.11 | 0.647 |
+| **最终** | **E3-O3-HP** | **Dual（multi 融合 + 三向 Hilbert + FUE）+ SimSiam + HP** | **126.97M** | **2.62 ± 0.06** | **0.929** |
+
+注：所有数字同折、同 420 例、同评估协议；旧 E3-M / E3-M-SS 为归档单分支，只作因子对照。
+优化探索项（O1/O2a/O2b/O3/O6/R4、单折 O4/O5/R1–R3）见 §7.1/§7.6 与 README。
 
 ---
 
@@ -703,7 +727,7 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 - 总用时 6.9 h（3.2 / 1.6 / 2.1 h）；逐点 MRE：L 2.39 / R 2.71 / N 2.40 / LCA 2.69 / RCA 2.91。
 - vs O3 3 折 2.64 ± 0.12 / 0.924：MRE **−0.02 mm**、SDR@5 **+0.005**、方差从 ±0.12 降到 ±0.06；
   L/R/N 改善（2.46→2.39、2.84→2.71、2.48→2.40），LCA/RCA 变差（2.61→2.69、2.81→2.91）。
-- **3 折结论：采用 `enc_lr=3e-5 + wd=1e-4` 作为 O3 最佳下游配方（O3-HP）**；
+- **3 折结论：采用 `enc_lr=3e-5 + wd=1e-4` 作为 O3 最佳下游配方（E3-O3-HP）**；
   优势幅度仍小（0.02 vs O3，0.05 vs E3-M-SS），但在所有 3 折臂中均值与 SDR@5 均为最佳。
 
 ### 7.7 E4 分割（O3 编码器，2026-12-16 起）
@@ -712,10 +736,62 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
   对照归档 E4 基线：root Dice **0.948**、calc 滑窗 Dice **0.687**（不退化线）。
 - 模型：O3（`--arch dual --fusion multi --o3`）+ E3-SS 编码器初始化；
   E4 沿用原分割配方（`enc_lr=1e-5`、`wd=1e-5`、batch 2、300 epoch、root 整卷；calc
-  `--patch 64,64,32 --w-bce 0.1 --sw --val-interval 20`），不套用 landmark 的 O3-HP。
+  `--patch 64,64,32 --w-bce 0.1 --sw --val-interval 20`），不套用 landmark 的 E3-O3-HP。
 - 顺序：root fold 0/1/2 → calc fold 0/1/2；每个 run 写 `out.log` 并复制到 run 目录 `stdout.log`。
 - 记录：`logs/e4_driver.log`、`logs/e4_runs.tsv`。
 - 当前：root fold 0 `logs/20261216_224428`（22:44 起跑）▶ 运行中；预计 root ~6–7 h、calc ~3 h。
+
+### 7.8 消融实验计划（最终模型 E3-O3-HP，2026-12-16 定）
+
+**最终模型**：E3-O3-HP = O3（dual + multi-scale gated 融合 + 三向 Hilbert + FUE）
++ E3-SS SimSiam 预训练编码器 + HP（`--enc-lr 3e-5 --wd 1e-4`）。
+**原则**：消融时除被消融项外，其余全部与 E3-O3-HP 相同（同折、同 420 例、同 HP、同预训练）；
+先 fold0 筛选，再补 3 折。
+
+**已准备代码开关**：
+- `--no-fue`：O3 去掉 FUE（保留三向 Hilbert）
+- `--no-tri`：O3 去掉三向扫描（退回 bi-scan，保留 FUE）
+- `--fusion multi` 与不传 `--o3` 组合即 O2a（multi 融合 + bi-scan + 无 FUE）
+- `ssl.py --o3`：O3 架构做 SimMIM 预训练（用于目标对照 E3-O3-MIM）
+
+**优先级与清单**：
+
+| 优先级 | ID | 改动（相对 E3-O3-HP） | 目的 | 3 折成本 |
+|---|---|---|---|---|
+| **P0** | **A1 E3-M-SS-HP** | 只用 Merlin 单分支 + SimSiam，仍用 HP | 检验 HP 是否只对双分支有效、Hilbert 分支是否真有贡献 | ~6–7 h |
+| **P0** | **A2 E3-SS-HP** | Dual + bottleneck 融合 + SimSiam + HP | 隔离 multi-scale 融合（与 A1 比双分支；与 A3 比融合） | ~7 h |
+| **P0** | **A3 E3-O2a-HP** | Dual + multi 融合 + bi-scan + 无 FUE + HP | 隔离三向 Hilbert + FUE（与 E3-O3-HP 比） | ~7 h |
+| **P1** | **A4 E3-O3-HP w/o FUE** | `--o3 --no-fue` | FUE 单独贡献 | ~7 h |
+| **P1** | **A5 E3-O3-HP w/o tri** | `--o3 --no-tri` | 三向扫描单独贡献（bi + FUE） | ~7 h |
+| **P1** | **A6 E3-O3-MIM** | O3 架构用 SimMIM 预训练（2786，100 ep），下游用 HP | 预训练目标对照（SimMIM vs SimSiam） | ~4–5 h SSL + 7 h |
+| **P2** | **A7 E3-O1-HSS** | Hilbert-only + dims 48/96/192/384 + SimSiam（O1 编码器） | 容量 vs 融合对照（原 deferred） | ~2–3 h |
+| **P2** | **A8 E3-O1-MIM** | Dual + dims 48/96/192/384 + SimMIM | 容量 × 目标对照（原 deferred） | ~5 h SSL + 7 h |
+
+**命令（fold N）**：
+
+```bash
+# A1 Merlin-only + HP（复用归档 E3-M-SS 编码器）
+ARCH=merlin bash run_train.sh --grid merlin --fold N --adabn \
+  --merlin-ckpt logs/20261125_184020/encoder.pth --enc-lr 3e-5 --wd 1e-4
+# A2 Dual bottleneck + HP
+bash run_train.sh --grid merlin --fold N --arch dual --adabn \
+  --merlin-ckpt logs/20261208_235341/encoder_dual.pth --enc-lr 3e-5 --wd 1e-4
+# A3 O2a + HP（multi 融合，无 tri/FUE）
+bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi \
+  --merlin-ckpt logs/20261208_235341/encoder_dual.pth --enc-lr 3e-5 --wd 1e-4
+# A4 / A5（在 E3-O3-HP 基础上）
+bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi --o3 \
+  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth \
+  --enc-lr 3e-5 --wd 1e-4 --no-fue   # 或 --no-tri
+# A6 O3 SimMIM 预训练，再下游 HP
+bash run_ssl.sh --objective mask --o3
+bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi --o3 \
+  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/<SSL_TS>/encoder_dual.pth \
+  --enc-lr 3e-5 --wd 1e-4
+```
+
+**建议顺序**：先跑 P0 的 A1/A2/A3（3 折）；它们是最终模型“双分支 / 融合 / 三向+FUE”
+三项核心贡献的直接对照。P1 组件消融与 A6 目标对照随后；P2 容量对照最后。
 
 ---
 

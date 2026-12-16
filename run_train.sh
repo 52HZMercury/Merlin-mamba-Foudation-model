@@ -10,7 +10,8 @@
 #   O2a: --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
 #   O2b: --fusion multi --hilbert-dims 48,96,192,384 --merlin-ckpt logs/20261210_210608/encoder_dual.pth
 #   O3:  --o3 --fusion multi --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-#   O3-HP（最佳配方）: 再加 --enc-lr 3e-5 --wd 1e-4
+#   E3-O3-HP（最佳配方）: 再加 --enc-lr 3e-5 --wd 1e-4
+#   消融: --o3 --no-fue / --o3 --no-tri
 #     （unetr 固定整卷 224×224×160）
 #
 # 每次启动：

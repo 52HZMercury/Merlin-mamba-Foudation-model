@@ -149,6 +149,8 @@ def main():
                     help="初始化权重：dual / hilbert ckpt 或旧 E3c；默认 release Merlin 权重")
     ap.add_argument("--hilbert-dims", default="16,32,64,128",
                     help="dual/hilbert 的 Hilbert 四阶段通道；O1 用 48,96,192,384")
+    ap.add_argument("--o3", action="store_true",
+                    help="dual 用 O3 架构（三向 Hilbert + FUE + multi 融合）做 SSL")
     ap.add_argument("--epochs", type=int, default=0,
                     help="0 = 100（SimMIM 主线 / SimSiam 对照同预算）")
     ap.add_argument("--iters", type=int, default=100, help="每 epoch 的 iter 数")
@@ -170,6 +172,8 @@ def main():
     hilbert_dims = tuple(int(v) for v in args.hilbert_dims.split(","))
     if len(hilbert_dims) != 4:
         ap.error("--hilbert-dims 需要 4 个整数，如 48,96,192,384")
+    if args.o3 and args.arch != "dual":
+        ap.error("--o3 只支持 --arch dual")
     if not args.out:
         ap.error("--out 必填（或用 --demo）")
     if args.epochs <= 0:
@@ -194,7 +198,10 @@ def main():
     if args.objective == "mask":
         # adabn=True：编码器 BN 用预训练池数据重估统计量（同 E2 的结论）
         if args.arch == "dual":
-            model = MerlinUNet(1, ckpt=None, adabn=True, dual=True, hilbert_dims=hilbert_dims)
+            model = MerlinUNet(1, ckpt=None, adabn=True, dual=True,
+                               hilbert_dims=hilbert_dims,
+                               fusion="multi" if args.o3 else "bottleneck",
+                               o3=args.o3)
             if args.merlin_ckpt:
                 load_encoder_ckpt(model, args.merlin_ckpt)
         elif args.arch == "hilbert":
@@ -237,12 +244,20 @@ def main():
                 sd[f"merlin.{k}"] = v
             for k, v in model.hilbert.state_dict().items():
                 sd[f"hilbert.{k}"] = v
-            for k, v in model.hilbert_proj.state_dict().items():
-                sd[f"fuse.{k}"] = v
+            if hasattr(model, "hilbert_proj"):
+                for k, v in model.hilbert_proj.state_dict().items():
+                    sd[f"fuse.{k}"] = v
+            elif hasattr(model, "h_fuse"):
+                for i, mod in enumerate(model.h_fuse):
+                    for k, v in mod.state_dict().items():
+                        sd[f"fuse.{i}.{k}"] = v
             return sd
     else:
         if args.arch == "dual":
-            model = MerlinUNet(1, ckpt=None, adabn=True, dual=True, hilbert_dims=hilbert_dims)
+            model = MerlinUNet(1, ckpt=None, adabn=True, dual=True,
+                               hilbert_dims=hilbert_dims,
+                               fusion="multi" if args.o3 else "bottleneck",
+                               o3=args.o3)
             if args.merlin_ckpt:
                 load_encoder_ckpt(model, args.merlin_ckpt)
             model.to(device)
@@ -261,8 +276,13 @@ def main():
                     sd[f"merlin.{k}"] = v
                 for k, v in model.hilbert.state_dict().items():
                     sd[f"hilbert.{k}"] = v
-                for k, v in model.hilbert_proj.state_dict().items():
-                    sd[f"fuse.{k}"] = v
+                if hasattr(model, "hilbert_proj"):
+                    for k, v in model.hilbert_proj.state_dict().items():
+                        sd[f"fuse.{k}"] = v
+                elif hasattr(model, "h_fuse"):
+                    for i, mod in enumerate(model.h_fuse):
+                        for k, v in mod.state_dict().items():
+                            sd[f"fuse.{i}.{k}"] = v
                 return sd
         elif args.arch == "hilbert":
             from valve_train.hilbert_mamba import HilbertUNet, load_hilbert_ckpt

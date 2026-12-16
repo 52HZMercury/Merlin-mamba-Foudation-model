@@ -123,7 +123,8 @@ class MerlinUNet(nn.Module):
 
     def __init__(self, out_channels=5, widths=(256, 128, 64, 32, 16), ckpt=None,
                  adabn=False, dual=False, scratch=False,
-                 hilbert_dims=(16, 32, 64, 128), fusion="bottleneck", o3=False):
+                 hilbert_dims=(16, 32, 64, 128), fusion="bottleneck", o3=False,
+                 no_fue=False, no_tri=False):
         super().__init__()
         assert len(widths) == 5
         self.adabn = adabn
@@ -131,6 +132,8 @@ class MerlinUNet(nn.Module):
         self.scratch = scratch
         self.fusion = fusion
         self.o3 = o3
+        assert not (no_fue or no_tri) or (o3 and dual and fusion == "multi"), \
+            "--no-fue/--no-tri 只用于 O3 消融"
         assert not o3 or (dual and fusion == "multi"), \
             "O3 基于 O2a：需要 dual=True 且 fusion='multi'"
         self.encoder = build_encoder(ckpt, scratch=scratch)
@@ -139,8 +142,10 @@ class MerlinUNet(nn.Module):
         if dual:
             # HilbertMamba 只在 dual 路径 import；E0/E2 不需要 mamba_ssm
             from valve_train.hilbert_mamba import HilbertBranch
-            self.hilbert = HilbertBranch(dims=hilbert_dims,
-                                         scan="tri" if o3 else "bi", fue=o3)
+            self.hilbert = HilbertBranch(
+                dims=hilbert_dims,
+                scan="tri" if (o3 and not no_tri) else "bi",
+                fue=bool(o3 and not no_fue))
             if fusion == "multi":
                 d0, d1, d2, d3 = hilbert_dims
                 # bottleneck + 三个中间级：7×7×10 / 14×14×20 / 28×28×40 / 56×56×80

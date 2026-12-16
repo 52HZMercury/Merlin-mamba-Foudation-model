@@ -31,7 +31,7 @@ from valve_train.losses import LandmarkHeatmapLoss
 # ------------------------------------------------------------------ 模型
 def build_model(arch: str, out_channels: int, init_filters: int, blocks_down,
                 merlin_ckpt=None, adabn=False, hilbert_dims=(16, 32, 64, 128),
-                fusion="bottleneck", o3=False):
+                fusion="bottleneck", o3=False, no_fue=False, no_tri=False):
     if arch == "segresnet":
         from monai.networks.nets import SegResNetDS
         return SegResNetDS(spatial_dims=3, in_channels=1, out_channels=out_channels,
@@ -43,7 +43,8 @@ def build_model(arch: str, out_channels: int, init_filters: int, blocks_down,
     if arch == "dual":
         from valve_train.merlin_net import MerlinUNet, load_encoder_ckpt
         model = MerlinUNet(out_channels, ckpt=None, adabn=adabn, dual=True,
-                           hilbert_dims=hilbert_dims, fusion=fusion, o3=o3)
+                           hilbert_dims=hilbert_dims, fusion=fusion, o3=o3,
+                           no_fue=no_fue, no_tri=no_tri)
         if merlin_ckpt:
             load_encoder_ckpt(model, merlin_ckpt)
         return model
@@ -126,6 +127,8 @@ def main():
                     help="dual 融合：bottleneck=只融合 8³；multi=多尺度 gated 融合（O2a）")
     ap.add_argument("--o3", action="store_true",
                     help="O3：在 O2a 上把 Hilbert 分支改为三向 Hilbert 扫描 + FUE")
+    ap.add_argument("--no-fue", action="store_true", help="消融：O3 去掉 FUE")
+    ap.add_argument("--no-tri", action="store_true", help="消融：O3 去掉三向扫描（退回 bi）")
     ap.add_argument("--enc-lr", type=float, default=1e-5, help="merlin 编码器 lr（解码器用 --lr）")
     ap.add_argument("--epochs", type=int, default=300)
     ap.add_argument("--batch", type=int, default=4)
@@ -153,6 +156,8 @@ def main():
         ap.error("--hilbert-dims 需要 4 个整数，如 48,96,192,384")
     if args.o3 and (args.arch != "dual" or args.fusion != "multi"):
         ap.error("--o3 基于 O2a：需要 --arch dual --fusion multi")
+    if (args.no_fue or args.no_tri) and not args.o3:
+        ap.error("--no-fue/--no-tri 只用于 --o3 消融")
 
     torch.manual_seed(args.seed)
     torch.backends.cudnn.benchmark = True
@@ -181,7 +186,7 @@ def main():
     model = build_model(args.arch, len(LANDMARKS), args.init_filters,
                         [int(v) for v in args.blocks_down.split(",")],
                         args.merlin_ckpt, args.adabn, hilbert_dims,
-                        args.fusion, args.o3).to(device)
+                        args.fusion, args.o3, args.no_fue, args.no_tri).to(device)
     criterion = LandmarkHeatmapLoss(args.w_mse, args.w_dice, args.w_wing).to(device)
     if args.arch == "merlin":
         enc = [p for p in model.encoder.parameters() if p.requires_grad]
