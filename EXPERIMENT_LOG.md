@@ -752,18 +752,16 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 - `--fusion multi` 与不传 `--o3` 组合即 O2a（multi 融合 + bi-scan + 无 FUE）
 - `ssl.py --o3`：O3 架构做 SimMIM 预训练（用于目标对照 E3-O3-MIM）
 
-**优先级与清单**：
+**核心消融（只做这 3 个，均为 3 折）**：
 
-| 优先级 | ID | 改动（相对 E3-O3-HP） | 目的 | 3 折成本 |
-|---|---|---|---|---|
-| **P0** | **A1 E3-M-SS-HP** | 只用 Merlin 单分支 + SimSiam，仍用 HP | 检验 HP 是否只对双分支有效、Hilbert 分支是否真有贡献 | ~6–7 h |
-| **P0** | **A2 E3-SS-HP** | Dual + bottleneck 融合 + SimSiam + HP | 隔离 multi-scale 融合（与 A1 比双分支；与 A3 比融合） | ~7 h |
-| **P0** | **A3 E3-O2a-HP** | Dual + multi 融合 + bi-scan + 无 FUE + HP | 隔离三向 Hilbert + FUE（与 E3-O3-HP 比） | ~7 h |
-| **P1** | **A4 E3-O3-HP w/o FUE** | `--o3 --no-fue` | FUE 单独贡献 | ~7 h |
-| **P1** | **A5 E3-O3-HP w/o tri** | `--o3 --no-tri` | 三向扫描单独贡献（bi + FUE） | ~7 h |
-| **P1** | **A6 E3-O3-MIM** | O3 架构用 SimMIM 预训练（2786，100 ep），下游用 HP | 预训练目标对照（SimMIM vs SimSiam） | ~4–5 h SSL + 7 h |
-| **P2** | **A7 E3-O1-HSS** | Hilbert-only + dims 48/96/192/384 + SimSiam（O1 编码器） | 容量 vs 融合对照（原 deferred） | ~2–3 h |
-| **P2** | **A8 E3-O1-MIM** | Dual + dims 48/96/192/384 + SimMIM | 容量 × 目标对照（原 deferred） | ~5 h SSL + 7 h |
+| ID | 改动（相对 E3-O3-HP） | 目的 | 3 折成本 |
+|---|---|---|---|
+| **A1 E3-M-SS-HP** | 只用 Merlin 单分支 + SimSiam，仍用 HP | 双分支/Hilbert 分支是否真有贡献（同 HP 下对照） | ~6–7 h |
+| **A2 E3-SS-HP** | Dual + bottleneck 融合 + SimSiam + HP | 隔离 multi-scale 融合（A1 vs A2 看双分支；A2 vs A3 看融合） | ~7 h |
+| **A3 E3-O2a-HP** | Dual + multi 融合 + bi-scan + 无 FUE + HP | 隔离三向 Hilbert + FUE（A3 vs E3-O3-HP） | ~7 h |
+
+> 暂不安排的扩展消融（若审稿需要再补）：FUE/tri 单独拆解（`--no-fue` / `--no-tri` 开关已留）、
+> O3-MIM 目标对照（`ssl.py --o3` 已留）、O1 容量对照（E3-O1-HSS / E3-O1-MIM）。
 
 **命令（fold N）**：
 
@@ -777,19 +775,10 @@ bash run_train.sh --grid merlin --fold N --arch dual --adabn \
 # A3 O2a + HP（multi 融合，无 tri/FUE）
 bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi \
   --merlin-ckpt logs/20261208_235341/encoder_dual.pth --enc-lr 3e-5 --wd 1e-4
-# A4 / A5（在 E3-O3-HP 基础上）
-bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi --o3 \
-  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth \
-  --enc-lr 3e-5 --wd 1e-4 --no-fue   # 或 --no-tri
-# A6 O3 SimMIM 预训练，再下游 HP
-bash run_ssl.sh --objective mask --o3
-bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi --o3 \
-  --hilbert-dims 16,32,64,128 --merlin-ckpt logs/<SSL_TS>/encoder_dual.pth \
-  --enc-lr 3e-5 --wd 1e-4
 ```
 
-**建议顺序**：先跑 P0 的 A1/A2/A3（3 折）；它们是最终模型“双分支 / 融合 / 三向+FUE”
-三项核心贡献的直接对照。P1 组件消融与 A6 目标对照随后；P2 容量对照最后。
+**建议顺序**：E4 跑完后按 A1 → A2 → A3 顺序做 3 折；这三个对照覆盖最终模型
+“双分支 / 多尺度融合 / 三向 Hilbert + FUE”三项核心贡献。
 
 ---
 
@@ -818,7 +807,8 @@ bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi --o3
    若重试，需用 O3 out-of-fold 预测中心 + 更强正则，而不是随机 jitter。
 4. **E3-O3-R3 结果**：fold0 2.788 负；仅 R 略好。纯坐标后处理无效。
    **E3-O3-R4** 3 折 **2.73 ± 0.13 / 0.907**（2.720 / 2.611 / 2.871），不如 O3 2.64；判负停止。
-5. **消融时机**：E3-O1-MIM / E3-O1-HSS / Hilbert-only / 扫描消融等，等最优基座 + R 路线确定后再补。
+5. **消融范围**：核心消融只做 §7.8 的 A1/A2/A3（E3-M-SS-HP / E3-SS-HP / E3-O2a-HP）；
+   FUE/tri 单独拆解、O3-MIM、O1 容量对照等扩展消融暂不安排，按需再补。
 
 ---
 

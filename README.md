@@ -29,8 +29,8 @@
    - Round2 组合 `enc_lr=3e-5 + wd=1e-4` **3 折 2.62 ± 0.06 / SDR@5 0.929**
      （2.654 / 2.663 / 2.557；fold1/2 已补完）；
    - lr 1e-4/4e-4、wing 1.0、aug-strong 均变差。详见 EXPERIMENT_LOG §7.6 / `logs/hp_runs.tsv`。
-7. **消融计划已准备**（EXPERIMENT_LOG §7.8）：P0 为 E3-M-SS-HP（单分支）、E3-SS-HP（bottleneck）、
-   E3-O2a-HP（无 tri/FUE）；P1 为 FUE / 三向扫描 / SimMIM 目标；P2 为 O1 容量对照。
+7. **消融计划**（EXPERIMENT_LOG §7.8，只做 3 个核心对照）：
+   E3-M-SS-HP（Merlin 单分支 + HP）、E3-SS-HP（bottleneck + HP）、E3-O2a-HP（multi 融合 + bi-scan + 无 FUE + HP）。
 
 ## SOTA 对比（任务：3D CTA 主动脉瓣 5 点 landmark 定位，3 折均值）
 
