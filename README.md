@@ -24,6 +24,7 @@
 6. ✅ **O3 超参数 Round 1 完成**（fold0，6 组）：`wd=1e-4` **2.707**、`enc_lr=3e-5` **2.712**
    略好于默认 O3 fold0 2.741；lr 1e-4/4e-4、wing 1.0、aug-strong 均变差；没有配置达到 ≤2.65。
    详见 EXPERIMENT_LOG §7.6 / `logs/hp_runs.tsv`。
+   ▶ Round 2 组合 `enc_lr=3e-5 + wd=1e-4` fold0 运行中（`logs/20261216_135054`）。
 
 ## 结果速览（landmark，3 折均值）
 
