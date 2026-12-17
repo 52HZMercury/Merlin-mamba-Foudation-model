@@ -78,6 +78,9 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
 9. **E4 分割完成（2026-12-17）**：O3 编码器 root 3 折 **0.9486 ± 0.004**（基线 0.948，持平）；
    calc 3 折 **0.6104 ± 0.140**（fold0 0.4151 异常塌缩，fold1 0.7341，fold2 0.6820；
    基线 0.687，未超）。**后续分割只做 root，calc 不再跑。** E5–E7 后续。
+10. ▶ **A1 消融已起跑（2026-12-17 20:21）**：E3-M-SS-HP（Merlin-only + SimSiam + HP），
+    3 折顺序执行，fold0 `logs/20261217_202132`；A2/A3 待 A1 完成后继续；
+    分割对比模型等 A1–A3 跑完再跑。
 
 ---
 
@@ -802,6 +805,10 @@ bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi \
 **建议顺序**：E4 跑完后按 A1 → A2 → A3 顺序做 3 折；这三个对照覆盖最终模型
 “双分支 / 多尺度融合 / 三向 Hilbert + FUE”三项核心贡献。
 
+**进度（2026-12-17）**：**A1 已起跑**（3 折顺序执行，fold0 `logs/20261217_202132`，
+20:21 启动）；driver `logs/a1_driver.log`、记录 `logs/ablation_runs.tsv`。
+A2/A3 待 A1 完成后依次启动。
+
 ### 7.9 E4 分割对比模型调研（2026-12-16；2026-12-17 更新：**只做 root**）
 
 **原则**：后续分割只做 **root 整卷**，calc 不再跑新实验（历史结果归档）；
@@ -835,6 +842,7 @@ bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi \
 若时间允许加 **MedNeXt** 或 **nnU-Net** 作为强 CNN/临床 gold standard。
 E4 已完成；后续只跑 root，先接 MONAI 内置的 SegResNetDS/SwinUNETR（改 `seg.py` 即可），
 再移植 SegMamba；所有模型复用同一 `run_seg --target root` 数据/评估流程。
+**分割对比模型实验等 A1–A3 消融跑完再跑（2026-12-17 约定）。**
 
 ---
 

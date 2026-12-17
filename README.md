@@ -32,6 +32,9 @@
    - lr 1e-4/4e-4、wing 1.0、aug-strong 均变差。详见 EXPERIMENT_LOG §7.6 / `logs/hp_runs.tsv`。
 7. **消融计划**（EXPERIMENT_LOG §7.8，只做 3 个核心对照）：
    E3-M-SS-HP（Merlin 单分支 + HP）、E3-SS-HP（bottleneck + HP）、E3-O2a-HP（multi 融合 + bi-scan + 无 FUE + HP）。
+8. ▶ **A1 消融运行中（2026-12-17 20:21 起）**：E3-M-SS-HP（Merlin-only + SimSiam + HP），3 折顺序；
+   fold0 `logs/20261217_202132`，记录 `logs/a1_driver.log` / `logs/ablation_runs.tsv`。
+   A2/A3 待 A1 完成后继续；分割对比模型等 A1–A3 跑完再跑。
 
 ## SOTA 对比（任务：3D CTA 主动脉瓣 5 点 landmark 定位，3 折均值）
 
@@ -53,7 +56,7 @@ E3-M / E3-M-SS / E3 / E3-SS / E3-H / E3-H-SS 以及 O1/O2/O3/O6/R4、单折 O4/O
 都是调优过程的中间工程对照，不列入最终 SOTA 表；详见 EXPERIMENT_LOG §7。
 
 归档分割：root 整卷 Dice 0.948，calc 滑窗 Dice 0.687；E4（O3）root 0.9486 持平，calc 0.6104 未超（fold0 异常塌缩）。
-后续分割只保留 **root** 任务，calc 不再跑新实验（脚本保留仅用于复现历史结果）。
+后续分割只保留 **root** 任务，calc 不再跑新实验（脚本保留仅用于复现历史结果）；分割对比模型（SegResNetDS/SwinUNETR/SegMamba 等）等 A1–A3 消融跑完再跑。
 
 ## 环境
 
