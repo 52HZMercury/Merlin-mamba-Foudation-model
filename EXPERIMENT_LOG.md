@@ -75,8 +75,9 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
 8. **O3 超参 Round1/Round2**：Round1 `wd=1e-4` 2.707、`enc_lr=3e-5` 2.712（fold0）；
    Round2 组合 `enc_lr=3e-5 + wd=1e-4` 3 折 **2.62 ± 0.06 / SDR@5 0.929**（E3-O3-HP，当前最佳）；
    lr 1e-4/4e-4、wing 1.0、aug-strong 均变差。
-9. ▶ **E4 分割已起跑**（O3 编码器，root 3 折 → calc 3 折，`logs/20261216_224428` 起）；
-   E5–E7 后续。
+9. **E4 分割完成（2026-12-17）**：O3 编码器 root 3 折 **0.9486 ± 0.004**（基线 0.948，持平）；
+   calc 3 折 **0.6104 ± 0.140**（fold0 0.4151 异常塌缩，fold1 0.7341，fold2 0.6820；
+   基线 0.687，未超）。E5–E7 后续。
 
 ---
 
@@ -301,7 +302,7 @@ norm: [−1000,1000] → [0,1]
 | E3-O3-R2 | O3 + 64³ ROI heatmap refiner | — | landmark | 1 | ✅ fold0 3.895；负，停止 |
 | E3-O3-R3 | O3 + 5 点几何/MLP refiner | — | landmark | 1 | ✅ fold0 2.788；负，停止 |
 | E3-O3-R4 | O3 + 120mm ROI 裁剪后再走 Hilbert | — | landmark | 3 | ✅ 完成：**2.73 ± 0.13 / 0.907**；未超 O3 |
-| E4 | O3 encoder | — | root / calc 分割 | 3×2 | 待跑 |
+| E4 | O3 encoder | — | root / calc 分割 | 3×2 | ✅ 完成：root **0.9486**（持平基线 0.948）；calc **0.6104**（fold0 异常 0.4151，未超基线 0.687） |
 | E5–E7 | — | — | plane / points / LBBB | — | 后续 |
 
 > 基座约定：O6 3 折 2.74 > O3 2.64，**基座确定为 O3**；后续 R1–R5 全部基于 O3。
@@ -728,16 +729,36 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
 - **3 折结论：采用 `enc_lr=3e-5 + wd=1e-4` 作为 O3 最佳下游配方（E3-O3-HP）**；
   优势幅度仍小（0.02 vs O3，0.05 vs E3-M-SS），但在所有 3 折臂中均值与 SDR@5 均为最佳。
 
-### 7.7 E4 分割（O3 编码器，2026-12-16 起）
+### 7.7 E4 分割（O3 编码器，2026-12-16 → 2026-12-17 完成）
 
 - 目标：主动脉根（root，整卷）+ 钙化（calc，patch 64×64×32 + 滑窗），3 折；
   对照归档 E4 基线：root Dice **0.948**、calc 滑窗 Dice **0.687**（不退化线）。
 - 模型：O3（`--arch dual --fusion multi --o3`）+ E3-SS 编码器初始化；
   E4 沿用原分割配方（`enc_lr=1e-5`、`wd=1e-5`、batch 2、300 epoch、root 整卷；calc
   `--patch 64,64,32 --w-bce 0.1 --sw --val-interval 20`），不套用 landmark 的 E3-O3-HP。
-- 顺序：root fold 0/1/2 → calc fold 0/1/2；每个 run 写 `out.log` 并复制到 run 目录 `stdout.log`。
-- 记录：`logs/e4_driver.log`、`logs/e4_runs.tsv`。
-- 当前：root fold 0 `logs/20261216_224428`（22:44 起跑）▶ 运行中；预计 root ~6–7 h、calc ~3 h。
+- 顺序：root fold 0/1/2 → calc fold 0/1/2；全部完成（`logs/e4_driver.log`：`E4 all done 2026-12-17 20:00:21`）。
+- 记录：`logs/e4_driver.log`、`logs/e4_runs.tsv`；每个 run 有 `best.pth` / `last.pth` / `log.csv` / `stdout.log`。
+
+**结果**：
+
+| 任务 | fold | run 目录 | best ep | Val Dice | Val IoU |
+|---|---|---|---|---|---|
+| root | 0 | `logs/20261216_224428` | 94 | 0.9434 | 0.8941 |
+| root | 1 | `logs/20261217_004903` | 214 | 0.9509 | 0.9071 |
+| root | 2 | `logs/20261217_044509` | 104 | 0.9516 | 0.9086 |
+| **root 3 折** | | | | **0.9486 ± 0.004** | **0.9033** |
+| calc | 0 | `logs/20261217_070051` | 79 | 0.4151 | 0.3036 |
+| calc | 1 | `logs/20261217_093433` | 299 | 0.7341 | 0.6081 |
+| calc | 2 | `logs/20261217_145259` | 239 | 0.6820 | 0.5674 |
+| **calc 3 折** | | | | **0.6104 ± 0.140** | **0.4930** |
+
+**对照与判断**：
+- **root**：0.9486 vs 基线 0.948，**+0.0006，持平**（3 折 0.9434/0.9509/0.9516）；root 分割已近饱和。
+- **calc**：0.6104 vs 基线 0.687，**−0.0766，未超过基线**；且折间方差极大。
+  fold1 0.7341（比基线 +0.047）、fold2 0.6820（−0.005），但 fold0 仅 0.4151 且验证在
+  ep79 后从 0.4151 掉到 0.1464（ep99）、0.0010（ep119），训练 loss 仍约 0.29–0.31，
+  属于明显不稳定的塌缩；需要时单独重跑 calc fold0 或检查 calc 配方（pos_weight / 学习率）后再定论。
+- E4 结论：O3 编码器对 root 无增益，对 calc 3 折均值未超原基线；分割不作为当前模型的强项。
 
 ### 7.8 消融实验计划（最终模型 E3-O3-HP，2026-12-16 定）
 
@@ -779,6 +800,39 @@ bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi \
 
 **建议顺序**：E4 跑完后按 A1 → A2 → A3 顺序做 3 折；这三个对照覆盖最终模型
 “双分支 / 多尺度融合 / 三向 Hilbert + FUE”三项核心贡献。
+
+### 7.9 E4 分割对比模型调研（2026-12-16）
+
+**原则**：3D 原生、单卡 96GB 可跑、代码可得；同数据/同折/同预处理/同 root 整卷与
+calc patch 配方，指标 Dice / IoU / HD95。避免“模型强但配方不同”的不公平对比。
+
+| 优先级 | 模型 | 类型 | 实现状态 | 说明 |
+|---|---|---|---|---|
+| P0 | **SegResNetDS** | CNN | MONAI 内置，`seg.py --arch segresnet` 已支持 | 强 CNN 基线；E0 已用于 landmark，接入成本最低 |
+| P0 | **SwinUNETR** | Transformer | MONAI 内置；需在 `seg.py` 加 `--arch swinunetr`（按输入尺寸设 `img_size`、`feature_size=24`、`use_checkpoint=True`） | 3D Transformer 代表；显存/训练时间需实测；calc patch 64×64×32 可单独设 `img_size` |
+| P0 | **SegMamba** | 3D Mamba | 本地 `SegMamba/model_segmamba/segmamba.py`（官方仓库） | 最直接的 Mamba 分割对照；输入序列为 128³ 设计，需适配 224×224×160/整卷或统一 resample/patch |
+| P1 | **MedNeXt** | 现代 CNN | 外部（KFZ）；需接入 | nnU-Net Revisited 显示其多数数据集最强；强 CNN 对照 |
+| P1 | **nnU-Net / ResEnc** | CNN 强基线 | 外部 nnunetv2 环境 | 主动脉根分割临床文献常用（Cvpilot 等）；流程最重但可信度最高，可作为外部 gold standard |
+| P1 | **3D UX-Net** | 大核 CNN | 外部；需接入 | 3D 现代 CNN 强基线，需对比其大核设计 |
+| P2 | **U-Mamba / Swin-UMamba** | 混合 CNN-Mamba | 外部；接入成本高 | Mamba 混合对照；U-Mamba 常作 3D Mamba 强基线 |
+| P2 | **UNETR / BasicUNet / SegResNet plain** | Transformer/CNN | `seg.py` 已支持 | 便宜的低基线（UNETR 仅整卷 root） |
+
+**调研结论**：
+- **nnU-Net Revisited（arXiv:2404.09556, 2024）**：精心训练的 3D U-Net/nnU-Net 仍是强基线，
+  多数新 Transformer/Mamba 模型未必超过；MedNeXt、ResEnc 等 CNN 在多数数据集领先，
+  SwinUNETR 对配方敏感；注意目标 spacing 选择。
+- **Mamba 3D 分割分析（arXiv:2503.19308, 2025）**：纯 Mamba 不总优于 CNN，混合
+  CNN+Mamba（U-Mamba、SegMamba、Swin-UMamba）通常更强；SegMamba/BraTS 上
+  91.32 DSC / 3.56 HD95。
+- **主动脉根分割**：Cvpilot（nnU-Net 临床系统）及 3D UNet/Res-UNet/SegResNet/UNETR
+  预处理对比研究；领域内尚无统一公开基准，需自建 420 例同折对比。
+- 公开基准参考（非本任务数值，仅选型）：BTCV/Synapse/BraTS 上 nnU-Net、MedNeXt、
+  SwinUNETR、SegMamba、U-Mamba 为常见强对照。
+
+**建议最小对比集（P0）**：SegResNetDS + SwinUNETR + SegMamba + E3-O3-HP；
+若时间允许加 **MedNeXt** 或 **nnU-Net** 作为强 CNN/临床 gold standard。
+E4 主线跑完后先接 MONAI 内置的 SegResNetDS/SwinUNETR（改 `seg.py` 即可），
+再移植 SegMamba；所有模型复用同一 `run_seg` 数据/评估流程。
 
 ---
 
