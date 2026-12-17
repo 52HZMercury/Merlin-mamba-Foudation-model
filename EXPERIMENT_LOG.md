@@ -77,7 +77,7 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
    lr 1e-4/4e-4、wing 1.0、aug-strong 均变差。
 9. **E4 分割完成（2026-12-17）**：O3 编码器 root 3 折 **0.9486 ± 0.004**（基线 0.948，持平）；
    calc 3 折 **0.6104 ± 0.140**（fold0 0.4151 异常塌缩，fold1 0.7341，fold2 0.6820；
-   基线 0.687，未超）。E5–E7 后续。
+   基线 0.687，未超）。**后续分割只做 root，calc 不再跑。** E5–E7 后续。
 
 ---
 
@@ -759,6 +759,7 @@ ep24 SDR@5 0.854（O3 0.873）。降权后不再崩，但也没有超过 O3，�
   ep79 后从 0.4151 掉到 0.1464（ep99）、0.0010（ep119），训练 loss 仍约 0.29–0.31，
   属于明显不稳定的塌缩；需要时单独重跑 calc fold0 或检查 calc 配方（pos_weight / 学习率）后再定论。
 - E4 结论：O3 编码器对 root 无增益，对 calc 3 折均值未超原基线；分割不作为当前模型的强项。
+- **后续约束（2026-12-17）**：分割只保留 **root** 任务，calc 不再跑新实验（代码/脚本保留仅用于复现）。
 
 ### 7.8 消融实验计划（最终模型 E3-O3-HP，2026-12-16 定）
 
@@ -801,16 +802,17 @@ bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi \
 **建议顺序**：E4 跑完后按 A1 → A2 → A3 顺序做 3 折；这三个对照覆盖最终模型
 “双分支 / 多尺度融合 / 三向 Hilbert + FUE”三项核心贡献。
 
-### 7.9 E4 分割对比模型调研（2026-12-16）
+### 7.9 E4 分割对比模型调研（2026-12-16；2026-12-17 更新：**只做 root**）
 
-**原则**：3D 原生、单卡 96GB 可跑、代码可得；同数据/同折/同预处理/同 root 整卷与
-calc patch 配方，指标 Dice / IoU / HD95。避免“模型强但配方不同”的不公平对比。
+**原则**：后续分割只做 **root 整卷**，calc 不再跑新实验（历史结果归档）；
+3D 原生、单卡 96GB 可跑、代码可得；同数据/同折/同预处理/同 root 配方，
+指标 Dice / IoU / HD95。避免“模型强但配方不同”的不公平对比。
 
 | 优先级 | 模型 | 类型 | 实现状态 | 说明 |
 |---|---|---|---|---|
 | P0 | **SegResNetDS** | CNN | MONAI 内置，`seg.py --arch segresnet` 已支持 | 强 CNN 基线；E0 已用于 landmark，接入成本最低 |
-| P0 | **SwinUNETR** | Transformer | MONAI 内置；需在 `seg.py` 加 `--arch swinunetr`（按输入尺寸设 `img_size`、`feature_size=24`、`use_checkpoint=True`） | 3D Transformer 代表；显存/训练时间需实测；calc patch 64×64×32 可单独设 `img_size` |
-| P0 | **SegMamba** | 3D Mamba | 本地 `SegMamba/model_segmamba/segmamba.py`（官方仓库） | 最直接的 Mamba 分割对照；输入序列为 128³ 设计，需适配 224×224×160/整卷或统一 resample/patch |
+| P0 | **SwinUNETR** | Transformer | MONAI 内置；需在 `seg.py` 加 `--arch swinunetr`（`img_size=(224,224,160)`、`feature_size=24`、`use_checkpoint=True`） | 3D Transformer 代表；显存/训练时间需实测 |
+| P0 | **SegMamba** | 3D Mamba | 本地 `SegMamba/model_segmamba/segmamba.py`（官方仓库） | 最直接的 Mamba 分割对照；输入序列为 128³ 设计，需适配 224×224×160 整卷（resample 或 patch） |
 | P1 | **MedNeXt** | 现代 CNN | 外部（KFZ）；需接入 | nnU-Net Revisited 显示其多数数据集最强；强 CNN 对照 |
 | P1 | **nnU-Net / ResEnc** | CNN 强基线 | 外部 nnunetv2 环境 | 主动脉根分割临床文献常用（Cvpilot 等）；流程最重但可信度最高，可作为外部 gold standard |
 | P1 | **3D UX-Net** | 大核 CNN | 外部；需接入 | 3D 现代 CNN 强基线，需对比其大核设计 |
@@ -831,8 +833,8 @@ calc patch 配方，指标 Dice / IoU / HD95。避免“模型强但配方不同
 
 **建议最小对比集（P0）**：SegResNetDS + SwinUNETR + SegMamba + E3-O3-HP；
 若时间允许加 **MedNeXt** 或 **nnU-Net** 作为强 CNN/临床 gold standard。
-E4 主线跑完后先接 MONAI 内置的 SegResNetDS/SwinUNETR（改 `seg.py` 即可），
-再移植 SegMamba；所有模型复用同一 `run_seg` 数据/评估流程。
+E4 已完成；后续只跑 root，先接 MONAI 内置的 SegResNetDS/SwinUNETR（改 `seg.py` 即可），
+再移植 SegMamba；所有模型复用同一 `run_seg --target root` 数据/评估流程。
 
 ---
 

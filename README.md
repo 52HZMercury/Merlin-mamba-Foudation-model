@@ -53,6 +53,7 @@ E3-M / E3-M-SS / E3 / E3-SS / E3-H / E3-H-SS 以及 O1/O2/O3/O6/R4、单折 O4/O
 都是调优过程的中间工程对照，不列入最终 SOTA 表；详见 EXPERIMENT_LOG §7。
 
 归档分割：root 整卷 Dice 0.948，calc 滑窗 Dice 0.687；E4（O3）root 0.9486 持平，calc 0.6104 未超（fold0 异常塌缩）。
+后续分割只保留 **root** 任务，calc 不再跑新实验（脚本保留仅用于复现历史结果）。
 
 ## 环境
 
@@ -105,12 +106,9 @@ bash run_train.sh --grid merlin --fold 0 --arch dual --adabn --fusion multi --o3
   --hilbert-dims 16,32,64,128 --merlin-ckpt logs/20261208_235341/encoder_dual.pth \
   --enc-lr 3e-5 --wd 1e-4
 
-# 下游分割：O3 编码器
+# 下游分割：O3 编码器（后续只跑 root；calc 不再安排新实验）
 bash run_seg.sh --target root --arch dual --adabn --fusion multi --o3 \
   --merlin-ckpt logs/20261208_235341/encoder_dual.pth
-bash run_seg.sh --target calc --arch dual --adabn --fusion multi --o3 \
-  --merlin-ckpt logs/20261208_235341/encoder_dual.pth \
-  --patch 64,64,32 --w-bce 0.1 --sw --val-interval 20
 ```
 
 基线/架构对照用 `ARCH=` 覆盖：`segresnet`、`basicunet`、`segresnet_plain`、

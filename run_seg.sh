@@ -1,8 +1,9 @@
 #!/bin/bash
 # 用法: bash run_seg.sh --target root|calc [其余 seg.py 参数]
+#   注意: 后续分割只跑 root；calc 不再安排新实验（保留命令仅供复现历史结果）
 #   默认 E4（v1.0）: 双分支编码器初始化
 #   主动脉根: bash run_seg.sh --target root --adabn --merlin-ckpt logs/<TS>/encoder_dual.pth
-#   钙化:     bash run_seg.sh --target calc --adabn --merlin-ckpt logs/<TS>/encoder_dual.pth \
+#   钙化（历史复现）: bash run_seg.sh --target calc --adabn --merlin-ckpt logs/<TS>/encoder_dual.pth \
 #               --patch 64,64,32 --w-bce 0.1 --sw --val-interval 20
 #   O3:       bash run_seg.sh --target root --adabn --fusion multi --o3 \
 #               --merlin-ckpt logs/20261208_235341/encoder_dual.pth
