@@ -84,8 +84,10 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
     相对最终模型 E3-O3-HP（2.62 ± 0.06 / 0.929）略差 0.02 mm、方差更大；
     双分支/多尺度融合/三向 Hilbert+FUE 组合增益较小（见 §7.8）。A2/A3 待跑；
     分割对比模型等 A1–A3 全部完成再跑。
-11. ▶ **A2 已起跑（2026-12-18 14:56）**：E3-SS-HP（Dual bottleneck + SimSiam + HP），
-    3 折顺序执行，fold0 `logs/20261218_145607`；driver `logs/a2_driver.log`。
+11. ▶ **A2 重新跑（2026-12-18 22:58 起）**：A2 初跑（14:56–19:32）完成，
+    3 折 2.655 / 2.695 / 2.432（均值 2.594 ± 0.141，SDR@5 0.927），按判定作废重跑；
+    重跑仍为 E3-SS-HP（Dual bottleneck + SimSiam + HP，同命令/默认 seed），
+    3 折顺序执行，fold0 `logs/20261218_225825`；driver `logs/a2_rerun_driver.log`。
 
 ---
 
@@ -828,8 +830,14 @@ bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi \
 - 记录：`logs/a1_driver.log`、`logs/ablation_runs.tsv`（fold0 20:21–22:30、fold1 22:30–23:48、
   fold2 23:48–次日 01:58）。
 
-**A2 状态（2026-12-18 14:56 起）**：**A2 E3-SS-HP 已起跑**（Dual bottleneck + SimSiam + HP），
-3 折顺序执行，fold0 `logs/20261218_145607`；driver `logs/a2_driver.log`、记录 `logs/ablation_runs.tsv`。
+**A2 初跑（2026-12-18 14:56–19:32，已作废重跑）**：E3-SS-HP（Dual bottleneck + SimSiam + HP），
+3 折 2.655 / 2.695 / 2.432（均值 **2.594 ± 0.141**，SDR@5 **0.927**；run
+`logs/20261218_145607` / `logs/20261218_162057` / `logs/20261218_175117`）。
+按判定初跑作废并重新跑（`logs/a2_driver.log` 保留历史）。
+
+**A2 重跑状态（2026-12-18 22:58 起）**：命令/seed 不变，3 折顺序执行，
+fold0 `logs/20261218_225825`；driver `logs/a2_rerun_driver.log`、记录 `logs/ablation_runs.tsv`
+（标记 `A2_rerun_fold*`）。
 
 ### 7.9 E4 分割对比模型调研（2026-12-16；2026-12-17 更新：**只做 root**）
 
