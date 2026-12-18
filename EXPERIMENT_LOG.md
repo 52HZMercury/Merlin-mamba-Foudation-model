@@ -84,6 +84,8 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
     相对最终模型 E3-O3-HP（2.62 ± 0.06 / 0.929）略差 0.02 mm、方差更大；
     双分支/多尺度融合/三向 Hilbert+FUE 组合增益较小（见 §7.8）。A2/A3 待跑；
     分割对比模型等 A1–A3 全部完成再跑。
+11. ▶ **A2 已起跑（2026-12-18 14:56）**：E3-SS-HP（Dual bottleneck + SimSiam + HP），
+    3 折顺序执行，fold0 `logs/20261218_145607`；driver `logs/a2_driver.log`。
 
 ---
 
@@ -825,6 +827,9 @@ bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi \
   的组合贡献较小（与 E3-M-SS ≈ E3-SS 的早期结论一致），但最终模型方差更小。
 - 记录：`logs/a1_driver.log`、`logs/ablation_runs.tsv`（fold0 20:21–22:30、fold1 22:30–23:48、
   fold2 23:48–次日 01:58）。
+
+**A2 状态（2026-12-18 14:56 起）**：**A2 E3-SS-HP 已起跑**（Dual bottleneck + SimSiam + HP），
+3 折顺序执行，fold0 `logs/20261218_145607`；driver `logs/a2_driver.log`、记录 `logs/ablation_runs.tsv`。
 
 ### 7.9 E4 分割对比模型调研（2026-12-16；2026-12-17 更新：**只做 root**）
 

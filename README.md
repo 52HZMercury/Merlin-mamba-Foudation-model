@@ -36,6 +36,8 @@
    3 折 **2.64 ± 0.20 mm / SDR@5 0.920**（2.606 / 2.853 / 2.468）；
    相对 E3-O3-HP（2.62 ± 0.06 / 0.929）差 0.02 mm、方差更大。
    记录 `logs/a1_driver.log` / `logs/ablation_runs.tsv`。A2/A3 待跑；分割对比模型等 A1–A3 跑完再跑。
+9. ▶ **A2 消融运行中（2026-12-18 14:56 起）**：E3-SS-HP（Dual bottleneck + SimSiam + HP），3 折顺序；
+   fold0 `logs/20261218_145607`，记录 `logs/a2_driver.log` / `logs/ablation_runs.tsv`。
 
 ## SOTA 对比（任务：3D CTA 主动脉瓣 5 点 landmark 定位，3 折均值）
 
