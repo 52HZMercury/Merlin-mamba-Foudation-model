@@ -189,7 +189,8 @@ def main():
     ap.add_argument("--arch", default="merlin",
                     choices=["merlin", "segresnet", "dual", "hilbert",
                              "basicunet", "segresnet_plain", "unetr",
-                             "merlin_scratch", "dual_scratch"])
+                             "merlin_scratch", "dual_scratch",
+                             "swinunetr", "segmamba"])
     ap.add_argument("--adabn", action="store_true")
     ap.add_argument("--merlin-ckpt", default=None,
                     help="Merlin 编码器初始化（E3c: logs/20261125_184020/encoder.pth）")

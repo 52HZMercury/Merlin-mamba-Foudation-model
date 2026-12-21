@@ -44,6 +44,9 @@
     3 折 **2.64 ± 0.13 mm / SDR@5 0.933**（2.670 / 2.755 / 2.496）；
     相对 E3-O3-HP（2.62 ± 0.06 / 0.929）MRE +0.02 mm、SDR@5 +0.004。
     记录 `logs/a3_driver.log` / `logs/ablation_runs.tsv`。A1–A3 核心消融全部完成。
+11. ▶ **Root 分割对比模型运行中（2026-12-21 21:57 起）**：SegResNetDS → SwinUNETR → SegMamba，
+    各 3 折顺序；fold0 segresnet `logs/20261221_215713`，
+    记录 `logs/seg_cmp_driver.log` / `logs/seg_cmp_runs.tsv`。
 
 ## SOTA 对比（任务：3D CTA 主动脉瓣 5 点 landmark 定位，3 折均值）
 
@@ -65,7 +68,7 @@ E3-M / E3-M-SS / E3 / E3-SS / E3-H / E3-H-SS 以及 O1/O2/O3/O6/R4、单折 O4/O
 都是调优过程的中间工程对照，不列入最终 SOTA 表；详见 EXPERIMENT_LOG §7。
 
 归档分割：root 整卷 Dice 0.948，calc 滑窗 Dice 0.687；E4（O3）root 0.9486 持平，calc 0.6104 未超（fold0 异常塌缩）。
-后续分割只保留 **root** 任务，calc 不再跑新实验（脚本保留仅用于复现历史结果）；A1–A3 核心消融已完成，分割对比模型（SegResNetDS/SwinUNETR/SegMamba 等，只做 root）可按计划启动。
+后续分割只保留 **root** 任务，calc 不再跑新实验（脚本保留仅用于复现历史结果）；A1–A3 核心消融已完成，Root 分割对比（SegResNetDS → SwinUNETR → SegMamba，各 3 折）已启动。
 
 ## 环境
 

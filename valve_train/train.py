@@ -70,6 +70,13 @@ def build_model(arch: str, out_channels: int, init_filters: int, blocks_down,
                      img_size=(224, 224, 160), feature_size=16, hidden_size=256,
                      mlp_dim=512, num_heads=4, norm_name="instance",
                      res_block=True, dropout_rate=0.0, spatial_dims=3)
+    if arch == "swinunetr":
+        from monai.networks.nets import SwinUNETR
+        return SwinUNETR(in_channels=1, out_channels=out_channels,
+                         feature_size=24, use_checkpoint=True, spatial_dims=3)
+    if arch == "segmamba":
+        from valve_train.segmamba import SegMambaRoot
+        return SegMambaRoot(out_channels=out_channels)
     if arch == "merlin_scratch":
         from valve_train.merlin_net import MerlinUNet
         return MerlinUNet(out_channels, ckpt=None, adabn=adabn, scratch=True)
@@ -117,7 +124,8 @@ def main():
     ap.add_argument("--arch", default="segresnet",
                     choices=["segresnet", "merlin", "dual", "hilbert",
                              "basicunet", "segresnet_plain", "unetr",
-                             "merlin_scratch", "dual_scratch"])
+                             "merlin_scratch", "dual_scratch",
+                             "swinunetr", "segmamba"])
     ap.add_argument("--adabn", action="store_true",
                     help="merlin：编码器 BN 保持 train 模式，用 CTA 数据重估 running stats")
     ap.add_argument("--merlin-ckpt", default=None, help="默认 Merlin/merlin/models/checkpoints/ 下的 release 权重")

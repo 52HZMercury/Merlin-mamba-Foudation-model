@@ -95,6 +95,9 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
     SDR@2 0.484 / SDR@10 0.980）；相对 E3-O3-HP（2.62 ± 0.06 / 0.929）MRE +0.02 mm、
     SDR@5 +0.004：三向 Hilbert + FUE 的增益在均值上不明确/在折间噪声内；
     相对 A2（2.705 / 0.921）均值 −0.065 mm、SDR@5 +0.012，multi 融合有利。详见 §7.8。
+13. ▶ **Root 分割对比模型已启动（2026-12-21 21:57）**：SegResNetDS → SwinUNETR → SegMamba，
+    各 3 折顺序执行；fold0 segresnet `logs/20261221_215713`；driver `logs/seg_cmp_driver.log`、
+    记录 `logs/seg_cmp_runs.tsv`。后两者已接入 `seg.py`（`--arch swinunetr` / `--arch segmamba`）。
 
 ---
 
@@ -920,7 +923,14 @@ bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi \
 若时间允许加 **MedNeXt** 或 **nnU-Net** 作为强 CNN/临床 gold standard。
 E4 已完成；后续只跑 root，先接 MONAI 内置的 SegResNetDS/SwinUNETR（改 `seg.py` 即可），
 再移植 SegMamba；所有模型复用同一 `run_seg --target root` 数据/评估流程。
-**A1–A3 消融已完成（2026-12-21）；分割对比模型可按计划启动（只做 root）。**
+**A1–A3 消融已完成（2026-12-21）；Root 分割对比已启动（SegResNetDS → SwinUNETR → SegMamba，各 3 折）。**
+
+**分割对比执行状态（2026-12-21 21:57 起）**：
+- 顺序：`segresnet`（SegResNetDS）→ `swinunetr`（MONAI SwinUNETR，feature_size=24，use_checkpoint=True）
+  → `segmamba`（`valve_train/segmamba.py`，输入内部 trilinear 128³、输出回 224×224×160）；
+  每模型 3 折，同 root 整卷配方（`--target root`，其余默认：batch 2、300 ep、lr 2e-4、wd 1e-5、pos_weight=5）。
+- 记录：`logs/seg_cmp_driver.log`、`logs/seg_cmp_runs.tsv`；fold0 segresnet `logs/20261221_215713`。
+- 之后可继续 MedNeXt / nnU-Net / 3D UX-Net 等 P1/P2 模型。
 
 ---
 

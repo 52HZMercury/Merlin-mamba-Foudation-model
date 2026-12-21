@@ -111,13 +111,13 @@
 归档 E4 基线：root 整卷 Dice **0.948** / IoU 0.902 ± 0.006。
 - root：0.9486 vs 0.948，持平（+0.0006），已近饱和。
 
-### 3.2 分割对比模型（仅 root，A1–A3 消融已完成，可按计划启动）
+### 3.2 分割对比模型（仅 root，2026-12-21 21:57 起运行）
 
 | 优先级 | 模型 | 类型 | 参数量 | Val Dice | Val IoU | 状态 |
 |---|---|---|---|---|---|---|
-| P0 | SegResNetDS | CNN | 待补 | 待补 | 待补 | ⏳ 待跑 |
-| P0 | SwinUNETR | Transformer | 待补 | 待补 | 待补 | ⏳ 待跑 |
-| P0 | SegMamba | 3D Mamba | 待补 | 待补 | 待补 | ⏳ 待跑 |
+| P0 | SegResNetDS | CNN | 待补 | 待补 | 待补 | ▶ 运行中（fold0 `logs/20261221_215713`） |
+| P0 | SwinUNETR | Transformer | 待补 | 待补 | 待补 | ⏳ 排队 |
+| P0 | SegMamba | 3D Mamba | 待补 | 待补 | 待补 | ⏳ 排队 |
 | P1 | MedNeXt | CNN | 待补 | 待补 | 待补 | ⏳ 待跑 |
 | P1 | nnU-Net / ResEnc | CNN | 待补 | 待补 | 待补 | ⏳ 待跑 |
 | P1 | 3D UX-Net | CNN | 待补 | 待补 | 待补 | ⏳ 待跑 |
@@ -127,6 +127,6 @@
 
 ## 4. 尚未产出 / 待补
 
-- **分割对比模型**（仅 root）：SegResNetDS / SwinUNETR / SegMamba / MedNeXt / nnU-Net / 3D UX-Net / U-Mamba / Swin-UMamba / UNETR / BasicUNet。
+- **分割对比模型**（仅 root）：SegResNetDS / SwinUNETR / SegMamba 运行/排队中；MedNeXt / nnU-Net / 3D UX-Net / U-Mamba / Swin-UMamba / UNETR / BasicUNet 待跑。
 - **E5–E7**：瓣环平面定位、窦最低点/左冠开口、钙化 3D 坐标 + LBBB，尚未开始。
 - 其余调优中间工程（E3/E3-SS/O1–O6/R1–R4 等）见 [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)。
