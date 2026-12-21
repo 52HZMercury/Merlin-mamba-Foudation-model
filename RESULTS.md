@@ -128,5 +128,4 @@
 ## 4. 尚未产出 / 待补
 
 - **分割对比模型**（仅 root）：SegResNetDS / SwinUNETR / SegMamba 运行/排队中；MedNeXt / nnU-Net / 3D UX-Net / U-Mamba / Swin-UMamba / UNETR / BasicUNet 待跑。
-- **E5–E7**：瓣环平面定位、窦最低点/左冠开口、钙化 3D 坐标 + LBBB，尚未开始。
 - 其余调优中间工程（E3/E3-SS/O1–O6/R1–R4 等）见 [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)。

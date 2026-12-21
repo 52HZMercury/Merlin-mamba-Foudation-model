@@ -6,7 +6,7 @@
 > `docs/EXPERIMENT_LOG_v0.22_archive.md`。
 >
 > 当前主线：**Merlin I3ResNet + HilbertMamba 双分支**，先在 2786 例无标注 CTA 上做 SSL，
-> 再在 420 例 huaxi GT 上做 5 点 landmark，后续 E4 分割 / E5–E7。
+> 再在 420 例 huaxi GT 上做 5 点 landmark 与 E4 分割（仅 root；对比模型进行中）。
 
 ---
 
@@ -80,7 +80,7 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
    lr 1e-4/4e-4、wing 1.0、aug-strong 均变差。
 9. **E4 分割完成（2026-12-17）**：O3 编码器 root 3 折 **0.9486 ± 0.004**（基线 0.948，持平）；
    calc 3 折 **0.6104 ± 0.140**（fold0 0.4151 异常塌缩，fold1 0.7341，fold2 0.6820；
-   基线 0.687，未超）。**后续分割只做 root，calc 不再跑。** E5–E7 后续。
+   基线 0.687，未超）。**后续分割只做 root，calc 不再跑；E5–E7 已取消（2026-12-21）。**
 10. **A1 消融完成（2026-12-18 01:58）**：E3-M-SS-HP（Merlin-only + SimSiam + HP）
     3 折 **2.64 ± 0.20 mm / SDR@5 0.920**（2.606 / 2.853 / 2.468），
     相对最终模型 E3-O3-HP（2.62 ± 0.06 / 0.929）略差 0.02 mm、方差更大；
@@ -107,7 +107,7 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
 
 - 预训练：2786 例无标注 CTA，零标签；比较 SimMIM / SimSiam、单分支 / 双分支。
 - 下游：420 例 huaxi GT，5 点 landmark（L / R / N / LCA / RCA），3 折。
-- 后续：E4 主动脉根 / 钙化分割；E5–E7 瓣环平面、窦最低点/左冠开口、钙化 + LBBB。
+- 后续：E4 主动脉根分割（仅 root）；E5–E7 已取消（2026-12-21）。
 
 ### 1.2 数据与折
 
@@ -264,7 +264,9 @@ output: logs/<TS>/encoder_dual.pth（merlin.* / hilbert.* / fuse.*）
 - calc：前景中心 patch 64×64×32（`--fg-prob 0.8`），BCE(pos_weight=50, `--w-bce 0.1`) + Dice；
   滑窗推理（`--sw`，stride=patch/2）。
 
-### 4.3 E5–E7
+### 4.3 E5–E7（已取消，2026-12-21）
+
+原计划内容（不再执行）：
 
 | ID | 内容 | 目标 |
 |---|---|---|
@@ -323,7 +325,7 @@ norm: [−1000,1000] → [0,1]
 | E3-O3-R3 | O3 + 5 点几何/MLP refiner | — | landmark | 1 | ✅ fold0 2.788；负，停止 |
 | E3-O3-R4 | O3 + 120mm ROI 裁剪后再走 Hilbert | — | landmark | 3 | ✅ 完成：**2.73 ± 0.13 / 0.907**；未超 O3 |
 | E4 | O3 encoder | — | root / calc 分割 | 3×2 | ✅ 完成：root **0.9486**（持平基线 0.948）；calc **0.6104**（fold0 异常 0.4151，未超基线 0.687） |
-| E5–E7 | — | — | plane / points / LBBB | — | 后续 |
+| E5–E7 | — | — | plane / points / LBBB | — | ❌ 取消（2026-12-21） |
 
 > 基座约定：O6 3 折 2.74 > O3 2.64，**基座确定为 O3**；后续 R1–R5 全部基于 O3。
 
