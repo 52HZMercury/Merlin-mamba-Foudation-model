@@ -35,13 +35,15 @@
 8. ✅ **A1 消融完成（2026-12-18 01:58）**：E3-M-SS-HP（Merlin-only + SimSiam + HP）
    3 折 **2.64 ± 0.20 mm / SDR@5 0.920**（2.606 / 2.853 / 2.468）；
    相对 E3-O3-HP（2.62 ± 0.06 / 0.929）差 0.02 mm、方差更大。
-   记录 `logs/a1_driver.log` / `logs/ablation_runs.tsv`。A2 已完成，A3 待跑；分割对比模型等 A1–A3 跑完再跑。
+   记录 `logs/a1_driver.log` / `logs/ablation_runs.tsv`。A2、A3 已完成；分割对比模型可启动。
 9. ✅ **A2 重跑完成（2026-12-19 04:07）**：E3-SS-HP（Dual bottleneck + SimSiam + HP）
    3 折 **2.71 ± 0.12 mm / SDR@5 0.921**（2.816 / 2.724 / 2.575）；
    相对 E3-O3-HP（2.62 ± 0.06 / 0.929）差 0.085 mm、SDR@5 −0.008。
-   记录 `logs/a2_rerun_driver.log` / `logs/ablation_runs.tsv`。A3 已起跑。
-10. ▶ **A3 消融运行中（2026-12-21 15:03 起）**：E3-O2a-HP（Dual + multi 融合 + bi-scan + 无 FUE + HP），
-    3 折顺序，fold0 `logs/20261221_150307`，记录 `logs/a3_driver.log` / `logs/ablation_runs.tsv`。
+   记录 `logs/a2_rerun_driver.log` / `logs/ablation_runs.tsv`。
+10. ✅ **A3 消融完成（2026-12-21 21:47）**：E3-O2a-HP（Dual + multi 融合 + bi-scan + 无 FUE + HP）
+    3 折 **2.64 ± 0.13 mm / SDR@5 0.933**（2.670 / 2.755 / 2.496）；
+    相对 E3-O3-HP（2.62 ± 0.06 / 0.929）MRE +0.02 mm、SDR@5 +0.004。
+    记录 `logs/a3_driver.log` / `logs/ablation_runs.tsv`。A1–A3 核心消融全部完成。
 
 ## SOTA 对比（任务：3D CTA 主动脉瓣 5 点 landmark 定位，3 折均值）
 
@@ -63,7 +65,7 @@ E3-M / E3-M-SS / E3 / E3-SS / E3-H / E3-H-SS 以及 O1/O2/O3/O6/R4、单折 O4/O
 都是调优过程的中间工程对照，不列入最终 SOTA 表；详见 EXPERIMENT_LOG §7。
 
 归档分割：root 整卷 Dice 0.948，calc 滑窗 Dice 0.687；E4（O3）root 0.9486 持平，calc 0.6104 未超（fold0 异常塌缩）。
-后续分割只保留 **root** 任务，calc 不再跑新实验（脚本保留仅用于复现历史结果）；分割对比模型（SegResNetDS/SwinUNETR/SegMamba 等）等 A1–A3 消融跑完再跑。
+后续分割只保留 **root** 任务，calc 不再跑新实验（脚本保留仅用于复现历史结果）；A1–A3 核心消融已完成，分割对比模型（SegResNetDS/SwinUNETR/SegMamba 等，只做 root）可按计划启动。
 
 ## 环境
 
