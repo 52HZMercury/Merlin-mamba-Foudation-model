@@ -4,7 +4,7 @@
 编码器为 **Merlin I3ResNet（CNN）+ HilbertMamba（3D Hilbert 曲线 + Bi-Mamba）双分支**，
 先在 2786 例无标注 CTA 上做自监督预训练，再在 420 例 huaxi GT 上做 3 折下游微调。
 
-## 当前结论（2026-12-18）
+## 当前结论（2026-12-21）
 
 1. **最终模型 E3-O3-HP**：O3（O2a + 三向 Hilbert 扫描 + FUE）+ `enc_lr=3e-5` + `wd=1e-4`，
    3 折 **2.62 ± 0.06 mm / SDR@5 0.929**；比最强对比基线 E2（2.89 / 0.924）好 0.27 mm。
@@ -35,10 +35,11 @@
 8. ✅ **A1 消融完成（2026-12-18 01:58）**：E3-M-SS-HP（Merlin-only + SimSiam + HP）
    3 折 **2.64 ± 0.20 mm / SDR@5 0.920**（2.606 / 2.853 / 2.468）；
    相对 E3-O3-HP（2.62 ± 0.06 / 0.929）差 0.02 mm、方差更大。
-   记录 `logs/a1_driver.log` / `logs/ablation_runs.tsv`。A2/A3 待跑；分割对比模型等 A1–A3 跑完再跑。
-9. ▶ **A2 重跑中（2026-12-18 22:58 起）**：初跑 3 折 2.655 / 2.695 / 2.432（2.594 ± 0.141，SDR@5 0.927），
-   按判定作废重跑（同命令/默认 seed）；fold0 `logs/20261218_225825`，
-   记录 `logs/a2_rerun_driver.log` / `logs/ablation_runs.tsv`。
+   记录 `logs/a1_driver.log` / `logs/ablation_runs.tsv`。A2 已完成，A3 待跑；分割对比模型等 A1–A3 跑完再跑。
+9. ✅ **A2 重跑完成（2026-12-19 04:07）**：E3-SS-HP（Dual bottleneck + SimSiam + HP）
+   3 折 **2.71 ± 0.12 mm / SDR@5 0.921**（2.816 / 2.724 / 2.575）；
+   相对 E3-O3-HP（2.62 ± 0.06 / 0.929）差 0.085 mm、SDR@5 −0.008。
+   记录 `logs/a2_rerun_driver.log` / `logs/ablation_runs.tsv`。A3 待跑。
 
 ## SOTA 对比（任务：3D CTA 主动脉瓣 5 点 landmark 定位，3 折均值）
 
