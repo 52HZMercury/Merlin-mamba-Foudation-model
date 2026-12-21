@@ -39,7 +39,9 @@
 9. ✅ **A2 重跑完成（2026-12-19 04:07）**：E3-SS-HP（Dual bottleneck + SimSiam + HP）
    3 折 **2.71 ± 0.12 mm / SDR@5 0.921**（2.816 / 2.724 / 2.575）；
    相对 E3-O3-HP（2.62 ± 0.06 / 0.929）差 0.085 mm、SDR@5 −0.008。
-   记录 `logs/a2_rerun_driver.log` / `logs/ablation_runs.tsv`。A3 待跑。
+   记录 `logs/a2_rerun_driver.log` / `logs/ablation_runs.tsv`。A3 已起跑。
+10. ▶ **A3 消融运行中（2026-12-21 15:03 起）**：E3-O2a-HP（Dual + multi 融合 + bi-scan + 无 FUE + HP），
+    3 折顺序，fold0 `logs/20261221_150307`，记录 `logs/a3_driver.log` / `logs/ablation_runs.tsv`。
 
 ## SOTA 对比（任务：3D CTA 主动脉瓣 5 点 landmark 定位，3 折均值）
 

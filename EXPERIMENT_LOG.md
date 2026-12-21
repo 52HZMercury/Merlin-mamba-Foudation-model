@@ -89,6 +89,8 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
     3 折 **2.705 ± 0.122 mm / SDR@5 0.921**（2.816 / 2.724 / 2.575；
     SDR@2 0.469 / SDR@10 0.978）；比 E3-O3-HP（2.62 ± 0.06 / 0.929）差 +0.085 mm / −0.008；
     详见 §7.8。A2 已作废的初跑 2.594 ± 0.141 / 0.927 不采用。A3 待跑。
+12. ▶ **A3 已起跑（2026-12-21 15:03）**：E3-O2a-HP（Dual + multi 融合 + bi-scan + 无 FUE + HP），
+    3 折顺序执行，fold0 `logs/20261221_150307`；driver `logs/a3_driver.log`。
 
 ---
 
@@ -817,7 +819,8 @@ bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi \
 **建议顺序**：E4 跑完后按 A1 → A2 → A3 顺序做 3 折；这三个对照覆盖最终模型
 “双分支 / 多尺度融合 / 三向 Hilbert + FUE”三项核心贡献。
 
-**进度（2026-12-21）**：**A1、A2 已完成（3 折）**；A3 待跑。
+**进度（2026-12-21）**：**A1、A2 已完成（3 折）**；**A3 已起跑（fold0 `logs/20261221_150307`，15:03）**，
+driver `logs/a3_driver.log`、记录 `logs/ablation_runs.tsv`（标记 `A3_fold*`）。
 
 **A1 结果（E3-M-SS-HP，Merlin-only + SimSiam + HP）**：
 
