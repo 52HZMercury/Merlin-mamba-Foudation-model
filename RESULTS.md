@@ -1,7 +1,7 @@
-# 实验结果汇总：对比模型、最终模型、消融与分割（2026-12-21）
+# 实验结果汇总：对比模型、最终模型、消融与分割（2026-12-23）
 
 > 数据整理自 [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md) 与归档日志；无数据处用 `待补` / `待跑` 占位。
-> A1–A3 核心消融已全部完成。
+> A1–A3 核心消融、root 分割 P0 对比模型（SegResNetDS / SwinUNETR / SegMamba）已完成。
 
 ## 1. Landmark 5 点定位：对比模型与最终模型
 
@@ -111,21 +111,40 @@
 归档 E4 基线：root 整卷 Dice **0.948** / IoU 0.902 ± 0.006。
 - root：0.9486 vs 0.948，持平（+0.0006），已近饱和。
 
-### 3.2 分割对比模型（仅 root，2026-12-21 21:57 起运行）
+### 3.2 分割对比模型（仅 root，2026-12-23 完成 P0）
 
 | 优先级 | 模型 | 类型 | 参数量 | Val Dice | Val IoU | 状态 |
 |---|---|---|---|---|---|---|
-| P0 | SegResNetDS | CNN | 待补 | 待补 | 待补 | ▶ 运行中（fold0 `logs/20261221_215713`） |
-| P0 | SwinUNETR | Transformer | 待补 | 待补 | 待补 | ⏳ 排队 |
-| P0 | SegMamba | 3D Mamba | 待补 | 待补 | 待补 | ⏳ 排队 |
+| P0 | **SegResNetDS** | CNN | 87.2M | **0.9562 ± 0.0032** | **0.9169** | ✅ 完成 |
+| P0 | SwinUNETR | Transformer | 15.7M | 0.9518 ± 0.0008 | 0.9091 | ✅ 完成 |
+| P0 | SegMamba | 3D Mamba | 67.4M | 0.9515 ± 0.0029 | 0.9087 | ✅ 完成 |
 | P1 | MedNeXt | CNN | 待补 | 待补 | 待补 | ⏳ 待跑 |
 | P1 | nnU-Net / ResEnc | CNN | 待补 | 待补 | 待补 | ⏳ 待跑 |
 | P1 | 3D UX-Net | CNN | 待补 | 待补 | 待补 | ⏳ 待跑 |
 | P2 | U-Mamba / Swin-UMamba | 混合 Mamba | 待补 | 待补 | 待补 | ⏳ 待跑 |
 | P2 | UNETR / BasicUNet | Transformer / CNN | 待补 | 待补 | 待补 | ⏳ 待跑 |
 | 最终 | E3-O3-HP（O3 编码器） | Dual + 三向 Hilbert + FUE | 126.97M | 0.9486 ± 0.004 | 0.9033 | ✅ 完成 |
+| 基线 | 归档 E4 基线 | — | — | 0.948 | 0.902 ± 0.006 | 归档 |
+
+**P0 逐折明细**：
+
+| 模型 | fold | run 目录 | best ep | Val Dice | Val IoU |
+|---|---|---|---|---|---|
+| SegResNetDS | 0 | `logs/20261221_215713` | 79 | 0.9536 | 0.9120 |
+| SegResNetDS | 1 | `logs/20261222_004246` | 199 | 0.9597 | 0.9231 |
+| SegResNetDS | 2 | `logs/20261222_061135` | 119 | 0.9554 | 0.9156 |
+| SwinUNETR | 0 | `logs/20261222_095149` | 169 | 0.9523 | 0.9098 |
+| SwinUNETR | 1 | `logs/20261222_162853` | 169 | 0.9522 | 0.9094 |
+| SwinUNETR | 2 | `logs/20261223_024736` | 149 | 0.9509 | 0.9080 |
+| SegMamba | 0 | `logs/20261223_072651` | 159 | 0.9505 | 0.9069 |
+| SegMamba | 1 | `logs/20261223_101522` | 74 | 0.9493 | 0.9050 |
+| SegMamba | 2 | `logs/20261223_115839` | 99 | 0.9548 | 0.9142 |
+
+- 三个 P0 对比模型均为 scratch 随机初始化；E3-O3-HP 为 SimSiam 编码器初始化。三者 root Dice 均高于 E3-O3-HP。
+- SegResNetDS 最好（0.9562）；SwinUNETR 方差最小；SegMamba 内部 trilinear 128³ 推理后再插值回 224×224×160。
+- 记录：`logs/seg_cmp_driver.log`、`logs/seg_cmp_runs.tsv`。
 
 ## 4. 尚未产出 / 待补
 
-- **分割对比模型**（仅 root）：SegResNetDS / SwinUNETR / SegMamba 运行/排队中；MedNeXt / nnU-Net / 3D UX-Net / U-Mamba / Swin-UMamba / UNETR / BasicUNet 待跑。
+- **分割对比模型**（仅 root）：P0（SegResNetDS / SwinUNETR / SegMamba）已完成；P1/P2（MedNeXt / nnU-Net / 3D UX-Net / U-Mamba / Swin-UMamba / UNETR / BasicUNet）待跑。
 - 其余调优中间工程（E3/E3-SS/O1–O6/R1–R4 等）见 [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)。

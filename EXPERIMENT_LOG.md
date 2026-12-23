@@ -95,9 +95,10 @@ R1（coord/EMD）、R2（ROI refiner）、R3（5 点几何 refiner）、R4（120
     SDR@2 0.484 / SDR@10 0.980）；相对 E3-O3-HP（2.62 ± 0.06 / 0.929）MRE +0.02 mm、
     SDR@5 +0.004：三向 Hilbert + FUE 的增益在均值上不明确/在折间噪声内；
     相对 A2（2.705 / 0.921）均值 −0.065 mm、SDR@5 +0.012，multi 融合有利。详见 §7.8。
-13. ▶ **Root 分割对比模型已启动（2026-12-21 21:57）**：SegResNetDS → SwinUNETR → SegMamba，
-    各 3 折顺序执行；fold0 segresnet `logs/20261221_215713`；driver `logs/seg_cmp_driver.log`、
-    记录 `logs/seg_cmp_runs.tsv`。后两者已接入 `seg.py`（`--arch swinunetr` / `--arch segmamba`）。
+13. **Root 分割对比模型完成（2026-12-23 14:01）**：SegResNetDS **0.9562**、SwinUNETR **0.9518**、
+    SegMamba **0.9515**（3 折 Val Dice）；三者均高于 E3-O3-HP（0.9486）和归档基线 0.948。
+    SegResNetDS 最高（0.9562 ± 0.0032 / IoU 0.9169）；SwinUNETR 0.9518 ± 0.0008 / 0.9091；
+    SegMamba 0.9515 ± 0.0029 / 0.9087。drive/记录见 §7.9。
 
 ---
 
@@ -925,14 +926,28 @@ bash run_train.sh --grid merlin --fold N --arch dual --adabn --fusion multi \
 若时间允许加 **MedNeXt** 或 **nnU-Net** 作为强 CNN/临床 gold standard。
 E4 已完成；后续只跑 root，先接 MONAI 内置的 SegResNetDS/SwinUNETR（改 `seg.py` 即可），
 再移植 SegMamba；所有模型复用同一 `run_seg --target root` 数据/评估流程。
-**A1–A3 消融已完成（2026-12-21）；Root 分割对比已启动（SegResNetDS → SwinUNETR → SegMamba，各 3 折）。**
+**A1–A3 消融已完成（2026-12-21）；Root 分割对比已完成（2026-12-23 14:01，SegResNetDS / SwinUNETR / SegMamba 各 3 折）。**
 
-**分割对比执行状态（2026-12-21 21:57 起）**：
-- 顺序：`segresnet`（SegResNetDS）→ `swinunetr`（MONAI SwinUNETR，feature_size=24，use_checkpoint=True）
-  → `segmamba`（`valve_train/segmamba.py`，输入内部 trilinear 128³、输出回 224×224×160）；
-  每模型 3 折，同 root 整卷配方（`--target root`，其余默认：batch 2、300 ep、lr 2e-4、wd 1e-5、pos_weight=5）。
-- 记录：`logs/seg_cmp_driver.log`、`logs/seg_cmp_runs.tsv`；fold0 segresnet `logs/20261221_215713`。
-- 之后可继续 MedNeXt / nnU-Net / 3D UX-Net 等 P1/P2 模型。
+**Root 分割对比结果（2026-12-23）**：
+
+设置：均为 scratch 随机初始化、root 整卷、同折（123/67、127/63、130/60）、同配方
+（`--target root`，batch 2、300 ep、lr 2e-4、wd 1e-5、pos_weight=5、BCE+Dice）。
+
+| 模型 | 参数量 | fold 0 Dice / IoU | fold 1 Dice / IoU | fold 2 Dice / IoU | Val Dice 均值 ± std | Val IoU 均值 | best ep | run 目录 |
+|---|---|---|---|---|---|---|---|---|
+| **SegResNetDS** | 87.2M | 0.9536 / 0.9120 | 0.9597 / 0.9231 | 0.9554 / 0.9156 | **0.9562 ± 0.0032** | **0.9169** | 79/199/119 | `20261221_215713` / `20261222_004246` / `20261222_061135` |
+| SwinUNETR | 15.7M | 0.9523 / 0.9098 | 0.9522 / 0.9094 | 0.9509 / 0.9080 | 0.9518 ± 0.0008 | 0.9091 | 169/169/149 | `20261222_095149` / `20261222_162853` / `20261223_024736` |
+| SegMamba | 67.4M | 0.9505 / 0.9069 | 0.9493 / 0.9050 | 0.9548 / 0.9142 | 0.9515 ± 0.0029 | 0.9087 | 159/74/99 | `20261223_072651` / `20261223_101522` / `20261223_115839` |
+| E3-O3-HP（最终模型，O3 编码器） | 126.97M | 0.9434 / 0.8941 | 0.9509 / 0.9071 | 0.9516 / 0.9086 | 0.9486 ± 0.004 | 0.9033 | 94/214/104 | `20261216_224428` / `20261217_004903` / `20261217_044509` |
+| 归档 E4 基线 | — | — | — | — | 0.948 | 0.902 ± 0.006 | — | — |
+
+- **SegResNetDS 最好**：0.9562 ± 0.0032 / IoU 0.9169，高于 E3-O3-HP 0.0076 Dice、高于归档基线 0.0082。
+- SwinUNETR 0.9518 ± 0.0008（方差最小）；SegMamba 0.9515 ± 0.0029；两者均 > E3-O3-HP。
+- 注意对比口径：三个对比模型均为 scratch 随机初始化（无预训练），而 E3-O3-HP 使用 SimSiam 编码器初始化；
+  即使如此，三个对比模型 root Dice 仍略高于 O3。SegMamba 内部 trilinear 128³ 推理后再插值回 224×224×160。
+- 记录：`logs/seg_cmp_driver.log`、`logs/seg_cmp_runs.tsv`（`seg_cmp all done 2026-12-23 14:01:38`）；
+  每 run 有 `best.pth` / `last.pth` / `log.csv` / `stdout.log`。
+- 后续可选 P1/P2：MedNeXt / nnU-Net / 3D UX-Net / U-Mamba / Swin-UMamba 等。
 
 ---
 

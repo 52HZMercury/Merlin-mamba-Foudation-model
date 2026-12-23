@@ -4,7 +4,7 @@
 编码器为 **Merlin I3ResNet（CNN）+ HilbertMamba（3D Hilbert 曲线 + Bi-Mamba）双分支**，
 先在 2786 例无标注 CTA 上做自监督预训练，再在 420 例 huaxi GT 上做 3 折下游微调。
 
-## 当前结论（2026-12-21）
+## 当前结论（2026-12-23）
 
 1. **最终模型 E3-O3-HP**：O3（O2a + 三向 Hilbert 扫描 + FUE）+ `enc_lr=3e-5` + `wd=1e-4`，
    3 折 **2.62 ± 0.06 mm / SDR@5 0.929**；比最强对比基线 E2（2.89 / 0.924）好 0.27 mm。
@@ -44,9 +44,9 @@
     3 折 **2.64 ± 0.13 mm / SDR@5 0.933**（2.670 / 2.755 / 2.496）；
     相对 E3-O3-HP（2.62 ± 0.06 / 0.929）MRE +0.02 mm、SDR@5 +0.004。
     记录 `logs/a3_driver.log` / `logs/ablation_runs.tsv`。A1–A3 核心消融全部完成。
-11. ▶ **Root 分割对比模型运行中（2026-12-21 21:57 起）**：SegResNetDS → SwinUNETR → SegMamba，
-    各 3 折顺序；fold0 segresnet `logs/20261221_215713`，
-    记录 `logs/seg_cmp_driver.log` / `logs/seg_cmp_runs.tsv`。
+11. ✅ **Root 分割对比模型完成（2026-12-23 14:01）**：SegResNetDS **0.9562 ± 0.0032 / IoU 0.9169**、
+    SwinUNETR **0.9518 ± 0.0008 / 0.9091**、SegMamba **0.9515 ± 0.0029 / 0.9087**；
+    均高于 E3-O3-HP（0.9486 / 0.9033）和归档基线 0.948。记录 `logs/seg_cmp_driver.log` / `logs/seg_cmp_runs.tsv`。
 
 ## SOTA 对比（任务：3D CTA 主动脉瓣 5 点 landmark 定位，3 折均值）
 
@@ -68,7 +68,7 @@ E3-M / E3-M-SS / E3 / E3-SS / E3-H / E3-H-SS 以及 O1/O2/O3/O6/R4、单折 O4/O
 都是调优过程的中间工程对照，不列入最终 SOTA 表；详见 EXPERIMENT_LOG §7。
 
 归档分割：root 整卷 Dice 0.948，calc 滑窗 Dice 0.687；E4（O3）root 0.9486 持平，calc 0.6104 未超（fold0 异常塌缩）。
-后续分割只保留 **root** 任务，calc 不再跑新实验（脚本保留仅用于复现历史结果）；A1–A3 核心消融已完成，Root 分割对比（SegResNetDS → SwinUNETR → SegMamba，各 3 折）已启动。
+后续分割只保留 **root** 任务，calc 不再跑新实验（脚本保留仅用于复现历史结果）；A1–A3 核心消融已完成，Root 分割对比（SegResNetDS 0.9562、SwinUNETR 0.9518、SegMamba 0.9515）均高于 E3-O3-HP 0.9486。
 
 ## 环境
 
